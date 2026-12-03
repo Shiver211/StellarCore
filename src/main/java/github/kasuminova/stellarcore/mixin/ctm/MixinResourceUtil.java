@@ -1,33 +1,30 @@
 package github.kasuminova.stellarcore.mixin.ctm;
 
-import github.kasuminova.stellarcore.common.config.StellarCoreConfig;
+import com.google.gson.JsonParseException;
+import github.kasuminova.stellarcore.client.resource.CtmBloomLayerFallback;
+import github.kasuminova.stellarcore.client.resource.ResourceMetadataCache;
 import github.kasuminova.stellarcore.shaded.org.jctools.maps.NonBlockingHashMap;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.client.resources.IResource;
 import net.minecraft.util.ResourceLocation;
-import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
-import org.spongepowered.asm.mixin.Mutable;
-import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 import team.chisel.ctm.client.texture.IMetadataSectionCTM;
 import team.chisel.ctm.client.util.ResourceUtil;
 
-import java.util.Map;
+import java.io.FileNotFoundException;
+import java.io.IOException;
 
 @Mixin(value = ResourceUtil.class, remap = false)
 public class MixinResourceUtil {
 
-    @Mutable
-    @Shadow
-    @Final
-    private static Map<ResourceLocation, IMetadataSectionCTM> metadataCache;
-
     @Unique
-    private static IMetadataSectionCTM stellar_core$absent = null;
+    private static final ResourceMetadataCache<ResourceLocation, IMetadataSectionCTM> stellar_core$metadata = new ResourceMetadataCache<>();
 
     @Unique
     private static final NonBlockingHashMap<String, ResourceLocation> stellar_core$absoluteLocations = new NonBlockingHashMap<>();
@@ -51,37 +48,31 @@ public class MixinResourceUtil {
         return location;
     }
 
-    @Redirect(method = "invalidateCaches", at = @At(value = "INVOKE", target = "Ljava/util/Map;clear()V"), require = 1)
-    private static void stellar_core$clearLocations(final Map<?, ?> metadata) {
-        metadata.clear();
+    @Inject(method = "invalidateCaches", at = @At("RETURN"), require = 1)
+    private static void stellar_core$clearLocations(final CallbackInfo ci) {
+        stellar_core$metadata.clear();
         stellar_core$absoluteLocations.clear();
     }
 
-    @Inject(method = "<clinit>", at = @At("RETURN"))
-    private static void injectClinit(final CallbackInfo ci) {
-        if (!StellarCoreConfig.PERFORMANCE.vanilla.parallelModelLoader
-            && !StellarCoreConfig.PERFORMANCE.ctm.textureMetadataHandler) {
-            return;
+    @Inject(
+            method = "getMetadata(Lnet/minecraft/util/ResourceLocation;)Lteam/chisel/ctm/client/texture/IMetadataSectionCTM;",
+            at = @At("HEAD"), cancellable = true, require = 1
+    )
+    private static void stellar_core$getMetadata(final ResourceLocation location,
+                                                 final CallbackInfoReturnable<IMetadataSectionCTM> cir) throws IOException {
+        cir.setReturnValue(stellar_core$metadata.get(location, MixinResourceUtil::stellar_core$loadMetadata));
+    }
+
+    @Unique
+    private static IMetadataSectionCTM stellar_core$loadMetadata(final ResourceLocation location) throws IOException {
+        // 沿用 CTM 的资源优先级、关流和异常语义，只替换缓存协调方式。
+        try (IResource resource = ResourceUtil.getResource(location)) {
+            return CtmBloomLayerFallback.read(location, () -> resource.getMetadata("ctm"));
+        } catch (FileNotFoundException missing) {
+            return null;
+        } catch (JsonParseException failure) {
+            throw new IOException("Error loading metadata for location " + location, failure);
         }
-        stellar_core$absent = new IMetadataSectionCTM.V1();
-        metadataCache = new NonBlockingHashMap<>();
-    }
-
-    @Redirect(
-            method = "getMetadata(Lnet/minecraft/util/ResourceLocation;)Lteam/chisel/ctm/client/texture/IMetadataSectionCTM;",
-            at = @At(value = "INVOKE", target = "Ljava/util/Map;get(Ljava/lang/Object;)Ljava/lang/Object;")
-    )
-    private static Object stellar_core$redirectGet(final Map<ResourceLocation, IMetadataSectionCTM> map, final Object key) {
-        final IMetadataSectionCTM cached = map.get((ResourceLocation) key);
-        return cached == stellar_core$absent ? null : cached;
-    }
-
-    @Redirect(
-            method = "getMetadata(Lnet/minecraft/util/ResourceLocation;)Lteam/chisel/ctm/client/texture/IMetadataSectionCTM;",
-            at = @At(value = "INVOKE", target = "Ljava/util/Map;put(Ljava/lang/Object;Ljava/lang/Object;)Ljava/lang/Object;")
-    )
-    private static Object stellar_core$redirectPut(final Map<ResourceLocation, IMetadataSectionCTM> map, final Object key, final Object value) {
-        return map.put((ResourceLocation) key, value == null ? stellar_core$absent : (IMetadataSectionCTM) value);
     }
 
 }

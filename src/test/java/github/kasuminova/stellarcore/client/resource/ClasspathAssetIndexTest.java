@@ -248,12 +248,54 @@ public class ClasspathAssetIndexTest {
             for (String path : new String[]{"/pack.png", "assets/example/a.png", "/assets/example/../a.png",
                     "/assets/example/./a.png", "/assets//example/a.png", "/assets/example\\a.png"}) {
                 assertFalse(path, index.definitelyMissing(path));
+                assertEquals(path, ClasspathAssetIndex.PROBE_FALLBACK, index.probe(path));
             }
         }
     }
 
+    @Test
+    public void resolvesDirectUrlsRespectingPrecedenceDirectoriesAndSpecialChars() throws Exception {
+        File dirRoot = temporary.newFolder("live dir");
+        String ownerBinaryName = FallbackLookupOwner.class.getName().replace('.', '/') + ".class";
+        File ownerFile = new File(dirRoot, ownerBinaryName);
+        Files.createDirectories(ownerFile.toPath().getParent());
+        try (InputStream ownerBytes = ClasspathAssetIndexTest.class.getClassLoader().getResourceAsStream(ownerBinaryName)) {
+            assertNotNull(ownerBytes);
+            Files.copy(ownerBytes, ownerFile.toPath());
+        }
+        File parentJar = jar("parent #1.jar", null, "assets/example/shared #1.png", "assets/example/parent only.png");
+        File childJar = jar("child #2.jar", null, "assets/example/shared #1.png", "assets/example/child only.png");
+        try (URLClassLoader parent = new URLClassLoader(new URL[]{parentJar.toURI().toURL()}, null);
+             URLClassLoader child = new URLClassLoader(new URL[]{dirRoot.toURI().toURL(), childJar.toURI().toURL()}, parent);
+             ClasspathAssetIndex index = ClasspathAssetIndex.create(child)) {
+            Class<?> ownerInChild = Class.forName(FallbackLookupOwner.class.getName(), false, child);
+            // 父加载器 JAR 优先级高于子加载器目录与子加载器 JAR。
+            assertSameLookup(index, child, "assets/example/shared #1.png");
+            assertEquals(ClasspathAssetIndex.PROBE_INDEXED_JAR, index.probe("/assets/example/shared #1.png"));
+            assertSameLookup(index, child, "assets/example/parent only.png");
+            assertSameLookup(index, child, "assets/example/child only.png");
+
+            // 子加载器目录在 JAR 前，放入新文件后应回退原类加载器查询磁盘目录而不是错误命中 JAR。
+            File overridden = new File(dirRoot, "assets/example/child only.png");
+            Files.createDirectories(overridden.toPath().getParent());
+            Files.write(overridden.toPath(), "override".getBytes(StandardCharsets.UTF_8));
+            assertEquals(ClasspathAssetIndex.PROBE_FALLBACK, index.probe("/assets/example/child only.png"));
+            assertEquals("file", index.resolve("/assets/example/child only.png", ownerInChild).getProtocol());
+            Files.delete(overridden.toPath());
+            assertEquals(ClasspathAssetIndex.PROBE_INDEXED_JAR, index.probe("/assets/example/child only.png"));
+        }
+    }
+
     private static void assertSameLookup(ClasspathAssetIndex index, ClassLoader loader, String path) {
-        assertEquals(path, loader.getResource(path) == null, index.definitelyMissing('/' + path));
+        URL expected = loader.getResource(path);
+        assertEquals(path, expected == null, index.definitelyMissing('/' + path));
+        if (expected != null && index.isComplete() && index.getFallbackSources().isEmpty()) {
+            URL actual = index.resolve('/' + path, FallbackLookupOwner.class);
+            assertEquals(path, expected.toExternalForm(), actual == null ? null : actual.toExternalForm());
+        }
+    }
+
+    private static final class FallbackLookupOwner {
     }
 
     private static Manifest manifest() {

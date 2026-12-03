@@ -54,8 +54,10 @@ public class DirectoryResourceIndexTest {
         DirectoryResourceIndex.enable();
         for (String path : new String[]{"", "../outside", "absent/../test", "test/./file", "/test", "test/", "test//file", "test\\file", "C:/file", "test/file.", "test/file "}) {
             assertNull(path, DirectoryResourceIndex.query(root, path, false));
+            assertNull(path, DirectoryResourceIndex.resolveExactFile(root, path));
         }
         assertNull(DirectoryResourceIndex.query(new File(root, "absent"), "test", true));
+        assertNull(DirectoryResourceIndex.resolveDomainPath(new File(root, "absent"), "test", "a.png", true));
     }
 
     @Test public void parallelPacksShareOneSnapshotUntilReload() throws Exception {
@@ -78,5 +80,62 @@ public class DirectoryResourceIndexTest {
         assertEquals(false, DirectoryResourceIndex.query(root, "generated", true));
         assertTrue(new File(root, "generated").createNewFile());
         assertEquals(true, DirectoryResourceIndex.query(root, "generated", true));
+        // resolveDomainPath / resolveExactFile 诊断模式也交回原查询，不提前短路。
+        assertNull(DirectoryResourceIndex.resolveExactFile(root, "generated"));
+        assertNull(DirectoryResourceIndex.resolveDomainPath(root, "missingdomain", "a.json", true));
+    }
+
+    @Test public void resolveDomainPathRejectsAbsentDomainsAndTracksLeafCase() throws Exception {
+        File root = temporary.newFolder();
+        File models = new File(root, "mymod/models");
+        assertTrue(models.mkdirs());
+        assertTrue(new File(models, "ItemCase.json").createNewFile());
+        DirectoryResourceIndex.enable();
+
+        DirectoryResourceIndex.Entry absentDomain = DirectoryResourceIndex.resolveDomainPath(root, "other", "models/x.json", true);
+        assertSame(DirectoryResourceIndex.Entry.MISSING, absentDomain);
+
+        DirectoryResourceIndex.Entry absentDirAsFile = DirectoryResourceIndex.resolveDomainPath(root, "mymod", "models", true);
+        assertSame(DirectoryResourceIndex.Entry.MISSING, absentDirAsFile);
+
+        DirectoryResourceIndex.Entry exact = DirectoryResourceIndex.resolveDomainPath(root, "mymod", "models/ItemCase.json", true);
+        assertNotNull(exact);
+        assertTrue(exact.isPresent());
+        assertEquals("mymod/models/ItemCase.json", exact.getExactRelativePath());
+        assertTrue(exact.matchesLeafName("models/ItemCase.json"));
+
+        if (DirectoryResourceIndex.CASE_INSENSITIVE_FS) {
+            DirectoryResourceIndex.Entry wrongCase = DirectoryResourceIndex.resolveDomainPath(root, "mymod", "models/itemcase.json", true);
+            assertNotNull(wrongCase);
+            assertTrue(wrongCase.isPresent());
+            assertEquals("ItemCase.json", wrongCase.getExactFileName());
+            assertFalse(wrongCase.matchesLeafName("models/itemcase.json"));
+        }
+
+        // 含非 ASCII 字符或非法段交回原方法（null）。
+        assertNull(DirectoryResourceIndex.resolveDomainPath(root, "my/mod", "models/ItemCase.json", true));
+        assertNull(DirectoryResourceIndex.resolveDomainPath(root, "mymod", "models/中文.json", true));
+    }
+
+    @Test public void resolveExactFileEnforcesCaseSensitiveCanonicalSuffixSemantics() throws Exception {
+        File root = temporary.newFolder();
+        File texDir = new File(root, "assets/mymod/textures");
+        assertTrue(texDir.mkdirs());
+        assertTrue(new File(texDir, "Block.png").createNewFile());
+        DirectoryResourceIndex.enable();
+
+        DirectoryResourceIndex.Entry exact = DirectoryResourceIndex.resolveExactFile(root, "assets/mymod/textures/Block.png");
+        assertNotNull(exact);
+        assertTrue(exact.isPresent());
+        assertEquals("assets/mymod/textures/Block.png", exact.getExactRelativePath());
+
+        DirectoryResourceIndex.Entry wrongCase = DirectoryResourceIndex.resolveExactFile(root, "assets/mymod/textures/block.png");
+        assertSame(DirectoryResourceIndex.Entry.MISSING, wrongCase);
+
+        DirectoryResourceIndex.Entry dirEntry = DirectoryResourceIndex.resolveExactFile(root, "assets/mymod/textures");
+        assertSame(DirectoryResourceIndex.Entry.MISSING, dirEntry);
+
+        DirectoryResourceIndex.Entry missing = DirectoryResourceIndex.resolveExactFile(root, "assets/mymod/textures/absent.png");
+        assertSame(DirectoryResourceIndex.Entry.MISSING, missing);
     }
 }

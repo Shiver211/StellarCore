@@ -34,6 +34,9 @@ public class BugFixes {
     @Config.Name("CoFHCore")
     public final CoFHCore coFHCore = new CoFHCore();
 
+    @Config.Name("CTM")
+    public final CTM ctm = new CTM();
+
     @Config.Name("CustomStartingGear")
     public final CustomStartingGear customStartingGear = new CustomStartingGear();
 
@@ -105,6 +108,23 @@ public class BugFixes {
 
     @Config.Name("ThermalExpansion")
     public final ThermalExpansion thermalExpansion = new ThermalExpansion();
+
+    public static class CTM {
+
+        @Config.Comment("Use CUTOUT for CTM's BLOOM layer when no mod provides it. Does not restore bloom post-processing.")
+        @Config.RequiresMcRestart
+        @Config.Name("MissingBloomLayerFallback")
+        public boolean missingBloomLayerFallback = true;
+
+        @Config.Comment({
+                "Textures that use TRANSLUCENT instead of CUTOUT when the BLOOM layer is missing.",
+                "Use exact resource locations: namespace:textures/path.png (without .mcmeta)."
+        })
+        @Config.RequiresMcRestart
+        @Config.Name("TranslucentBloomTextures")
+        public String[] translucentBloomTextures = {};
+
+    }
 
     public static class Vanilla {
 

@@ -4,21 +4,32 @@ import com.llamalad7.mixinextras.sugar.ref.LocalRef;
 import github.kasuminova.stellarcore.mixin.minecraft.resources.MixinDefaultResourcePack;
 import net.minecraft.client.resources.ResourceIndex;
 import net.minecraft.util.ResourceLocation;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import java.io.ByteArrayInputStream;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.net.URL;
+import java.net.URLClassLoader;
 import java.net.URLConnection;
 import java.net.URLStreamHandler;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.util.jar.JarEntry;
+import java.util.jar.JarOutputStream;
 
 import static org.junit.Assert.*;
 
 public class DefaultResourceProbeTest {
+
+    @Rule
+    public TemporaryFolder temporary = new TemporaryFolder();
 
     @Test
     public void locatedUrlIsOpenedDirectlyAndOpenFailureReturnsNull() throws Exception {
@@ -99,6 +110,48 @@ public class DefaultResourceProbeTest {
         query(probe, dynamic);
         assertEquals(4, probe.opened);
         assertEquals(probe.opened, probe.closed);
+    }
+
+    @Test
+    public void indexedJarHitSkipsStreamOpeningWhileValidatePathOnlyRunsForFileUrls() throws Exception {
+        File jar = new File(temporary.getRoot(), "indexed.jar");
+        try (JarOutputStream output = new JarOutputStream(Files.newOutputStream(jar.toPath()))) {
+            output.putNextEntry(new JarEntry("assets/test/indexed.png"));
+            output.write("img".getBytes(StandardCharsets.UTF_8));
+            output.closeEntry();
+        }
+        Probe probe = new Probe();
+        probe.present = false;
+        Field assetIndexField = MixinDefaultResourcePack.class.getDeclaredField("stellar_core$assetIndex");
+        assetIndexField.setAccessible(true);
+        try (URLClassLoader loader = new URLClassLoader(new URL[]{jar.toURI().toURL()}, null);
+             ClasspathAssetIndex index = ClasspathAssetIndex.create(loader)) {
+            assetIndexField.set(probe, index);
+            assertTrue(query(probe, new ResourceLocation("test", "indexed.png")));
+            assertEquals(0, probe.opened);
+        }
+
+        Method validate = MixinDefaultResourcePack.class.getDeclaredMethod("stellar_core$validateClasspathPath",
+                File.class, String.class, LocalRef.class);
+        validate.setAccessible(true);
+        LocalRef<URL> jarRef = new LocalRef<URL>() {
+            private URL value = new URL("jar:" + jar.toURI().toURL() + "!/assets/test/indexed.png");
+            @Override public URL get() { return value; }
+            @Override public void set(URL value) { this.value = value; }
+        };
+        assertTrue((Boolean) validate.invoke(probe, new File("file:/invalid!/assets/test/indexed.png"), "/assets/test/indexed.png", jarRef));
+
+        File diskRoot = temporary.newFolder("disk");
+        File diskAsset = new File(diskRoot, "assets/test/Exact.png");
+        Files.createDirectories(diskAsset.toPath().getParent());
+        Files.write(diskAsset.toPath(), "disk".getBytes(StandardCharsets.UTF_8));
+        LocalRef<URL> fileRef = new LocalRef<URL>() {
+            private URL value = diskAsset.toURI().toURL();
+            @Override public URL get() { return value; }
+            @Override public void set(URL value) { this.value = value; }
+        };
+        assertTrue((Boolean) validate.invoke(probe, diskAsset, "/assets/test/Exact.png", fileRef));
+        assertFalse((Boolean) validate.invoke(probe, diskAsset, "/assets/test/exact.png", fileRef));
     }
 
     private static boolean query(Probe probe, ResourceLocation location) {

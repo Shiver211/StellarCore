@@ -3,10 +3,18 @@
 仓库：https://github.com/Shiver211/StellarCore/tree/gc2-1.5.22
 
 基线固定为 `47477615e390eed9a55c140e8af57f8cf209da70`，提交时间
-`2025-04-30 22:57:48 +08:00`，原版本号 `1.5.22`。维护版本为 `1.5.22-gc2.7`。
+`2025-04-30 22:57:48 +08:00`，原版本号 `1.5.22`。维护版本为 `1.5.22-gc2.9`。
 后续移植在 `gc2-1.5.22` 上单独提交，不合并新版 master 的全部改动。
 
 ## 已迁移内容
+
+gc2.9 集中修复 CTM：
+
+- `ResourceMetadataCache` 合并同一资源的并发读取，成功、缺失及 IOException 均缓存到下一次 `invalidateCaches()`；失败继续抛异常，重载更换缓存实例，避免旧任务回写。沿用 `TextureMetadataHandlerImprovements` 开关。
+- `MixinMetadataSectionCTM` 只兼容不存在的 `BLOOM`，默认使用 `CUTOUT`，指定纹理使用 `TRANSLUCENT`；真实存在的 BLOOM 和其他渲染层不变，其他无效层继续报错。`MixinResourceUtilBloom` 与缓存入口通过线程局部上下文传递纹理路径，正常、异常及嵌套读取后恢复上下文。该兼容独立于并行加载开关。
+- 所有纹理资源及其他模组 JAR 保持原样。保留亮度参数不等于恢复 Lumenized 后处理泛光。
+
+`test build` 通过，39 项测试无失败。实际 CTM 1.0.2.31 JAR 在缓存开启/关闭两种模式下注入并执行 181 份原始 BLOOM 定义，177 份 CUTOUT、4 份 TRANSLUCENT，解析后其他字段与基准一致。离线执行还验证缺失/失败缓存、重载重试、64 次同键并发及关流；仅替代配置初始化与资源 I/O，不代表已启动游戏。画面与启动收益仍待实机验收。
 
 | 内容 | 来源与适配 |
 | --- | --- |
@@ -21,6 +29,7 @@
 | 共享外部资源目录索引（gc2.5） | ResourceLoader 与 B.A.S.E 在模型加载期间共用目录快照；保留各自 isFile/exists 语义、资源优先级和原开流逻辑，加载结束及资源重载释放。特殊路径、符号链接或扫描失败回退原查询。 |
 | IGI 物品图标帧缓冲缓存（gc2.6） | 文字绘制后将延迟图标绘入同一 FBO，沿用 HUDFPS；修复 CanoeEdition 图标纹理生成后的嵌套 FBO 恢复并保留目标 alpha。`HUDFramebufferItemCache` 默认开启，重启生效；关闭后恢复逐帧图标绘制。 |
 | 路径校验异常时复用 URL（gc2.7） | 修复 Windows 对 JAR 资源路径校验抛出 IOException 后再次搜索类路径的问题。正常开流与异常回退通过 `@Share` 复用同次调用的 URL，保留路径校验、OptiFine 优先资源流及开流失败返回 null。 |
+| 类路径直接定位与归档配方预检（gc2.8） | 1) `ClasspathAssetIndex` 保留父加载器优先的 JAR URL 映射，命中与未命中均 O(1) 解析，不再扫描全部 JAR；对非 `file:` 条目跳过 `FolderResourcePack.validatePath`（消除 Windows 规范化开销），探针已知 JAR 命中跳过开流解压；2) 新增 `ArchivePathIndex` + `MixinCraftingHelper` / `Avaritia` `_factories.json` 预检（配置项 `FastModAssetLookup`），启动后在 `loadComplete` 清理，消除并发 `ZipFileSystemProvider.removeFileSystem` 锁竞争；3) 扩展 `DirectoryResourceIndex` 改为零分配字符串与顶级域快速剪枝，补齐 `OverridingResourceLoader`、ResourceLoader `getInputStream`（末尾文件名一致时跳过 `getCanonicalFile()`）以及原版 `FolderResourcePack.getFile`（保持大小写敏感后缀校验，跳过 `validatePath`/`isFile()`）。 |
 
 早期维护版已删除旧 bansoukou 包中没有对应实现的 `ParallelModelLoaderBlackListPredefined`、
 `DirectoryResourcePackIndex` 两个无效配置项；gc2.5 为本次实际实现重新加入后者，默认开启。
@@ -29,7 +38,7 @@
 未知加载器、无法读取的 jar 或指向资源的旧式 JarIndex 保留原查询。
 gc2.3 的 `complete=true` 表示已覆盖全部查询来源，包括按需查询的 `fallbackSources`，
 并非所有来源都被转换成了文件索引。虚拟来源中的新增资源仍由原协议处理器决定。
-gc2.5 的目录索引仅接入 ResourceLoader 1.5.3 和 B.A.S.E 3.14.0，
+gc2.5~gc2.8 的目录索引接入 ResourceLoader 1.5.3（`NormalResourceLoader` 与 `OverridingResourceLoader`）、原版 `FolderResourcePack` 及 B.A.S.E 3.14.0，
 同时受 `ResourceExistStateCache` 与 `DirectoryResourcePackIndex` 控制。
 未加入模型磁盘缓存或 HEI 专项优化。
 
@@ -53,7 +62,7 @@ GitHub Actions 同步使用 JDK 17。
 ```powershell
 $env:JAVA_HOME = 'C:\Program Files\Java\jdk-17'
 .\gradlew.bat test build --no-daemon --console=plain
-# 游戏安装包：build/libs/StellarCore-1.5.22-gc2.7.jar
+# 游戏安装包：build/libs/StellarCore-1.5.22-gc2.9.jar
 # 不要安装 -dev、-sources 或 -javadoc 包。
 ```
 
@@ -71,6 +80,9 @@ gc2.4 新增直接打开已定位 URL、IOException 返回 null 的测试；原�
 字节码的 Mixin 注入离线验证通过，确认成功分支替换一次、异常回退分支仍保留。
 CTM 1.0.2.31、LibNine 1.2.2 的目标类和方法已核对。
 
+gc2.8 的 `test build` 通过，30 项 JUnit 测试无失败（新增 2 项 `ArchivePathIndexTest`、各 1 项 `ClasspathAssetIndexTest` / `DefaultResourceProbeTest`，以及 2 项覆盖域剪枝与大小写敏感后缀校验的 `DirectoryResourceIndexTest`，并扩充现有 `assertSameLookup` 校验 O(1) JAR URL 与原加载器一致）。
+启动时间实测待替换 jar 后验证。
+
 gc2.7 的 `test build` 通过，24 项 JUnit 测试无失败。另对真实原版 DefaultResourcePack
 注入修复并执行正常开流、Windows JAR 路径校验异常、开流失败、缺失资源及路径校验失败：
 正常和异常分支均已替换；包含 64 次并发调用的 69 次调用共查找资源 69 次。
@@ -85,6 +97,26 @@ gc2.3 使用从实际游戏抓取的类路径和 Forge 原协议处理器离线�
 ## 安装与回退
 
 在游戏退出后操作。备份放到 `minecraft` 外，避免被模组或补丁加载器再次扫描。
+
+gc2.9 升级：备份并移走 `StellarCore-1.5.22-gc2.8.jar`，安装 `StellarCore-1.5.22-gc2.9.jar`。
+在 `config/stellar_core.cfg` 的 `general.bugfixes` 下添加（不依赖 `general.performance.ctm` 的开关）：
+
+```text
+ctm {
+    B:MissingBloomLayerFallback=true
+    S:TranslucentBloomTextures <
+        moretcon:textures/blocks/bloom/blockgravitonium_bloom.png
+        moretcon:textures/blocks/bloom/liquidgeodesium_flowing.png
+        moretcon:textures/blocks/fluids/liquidgeodesium_flowing.png
+        moretcon:textures/blocks/fluids/liquidgeodesium_still.png
+     >
+}
+```
+
+路径为完整纹理资源位置，不带 `.mcmeta`。关闭 `MissingBloomLayerFallback` 并重启可停用兼容；关闭 `TextureMetadataHandlerImprovements` 并重启可停用并行加载及缓存优化。完整回退时恢复原 JAR 和配置。
+
+gc2.8 升级：备份并移走旧星核 `StellarCore-1.5.22-gc2.7.jar`，安装 `StellarCore-1.5.22-gc2.8.jar`。
+`general.performance.forge.FastModAssetLookup` 默认开启，设为 `false` 重启即可回退归档配方路径预检。
 
 gc2.7 升级：备份并移走旧星核 jar，安装 `StellarCore-1.5.22-gc2.7.jar`，配置不变。
 

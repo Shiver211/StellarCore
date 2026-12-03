@@ -410,6 +410,11 @@ public class Performance {
         @Config.Name("DeallocateEmptyCapabilityNBT")
         public boolean deallocateEmptyCapabilityNBT = true;
 
+        @Config.Comment("Cache mod JAR asset paths in memory during startup to skip empty FileSystems.newFileSystem/removeFileSystem calls in CraftingHelper.")
+        @Config.RequiresMcRestart
+        @Config.Name("FastModAssetLookup")
+        public boolean fastModAssetLookup = true;
+
     }
 
     public static class AstralSorcery {

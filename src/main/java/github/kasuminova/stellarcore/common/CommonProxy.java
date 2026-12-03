@@ -7,6 +7,7 @@ import github.kasuminova.stellarcore.common.handler.StellarCoreTickHandler;
 import github.kasuminova.stellarcore.common.integration.fluxnetworks.IntegrationsFluxNetworks;
 import github.kasuminova.stellarcore.common.itemstack.ItemStackCapInitializer;
 import github.kasuminova.stellarcore.common.pool.LowerCaseStringPool;
+import github.kasuminova.stellarcore.common.util.ArchivePathIndex;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.common.Loader;
 
@@ -39,6 +40,7 @@ public class CommonProxy {
 
     public void loadComplete() {
         LowerCaseStringPool.INSTANCE.clear();
+        ArchivePathIndex.clear();
         if (StellarCoreConfig.PERFORMANCE.vanilla.asyncItemStackCapabilityInit) {
             ItemStackCapInitializer.resetStatus();
         }

@@ -34,6 +34,7 @@ public class StellarCoreLateMixinLoader implements ILateMixinLoader {
         addModdedMixinCFG("mixins.stellar_core_chisel.json",                 "chisel");
         addModdedMixinCFG("mixins.stellar_core_cofhcore.json",               "cofhcore");
         addModdedMixinCFG("mixins.stellar_core_ctm.json",                    "ctm", () -> StellarCoreConfig.PERFORMANCE.ctm.textureMetadataHandler);
+        addModdedMixinCFG("mixins.stellar_core_ctm_bloom.json",              "ctm", () -> StellarCoreConfig.BUG_FIXES.ctm.missingBloomLayerFallback);
         addModdedMixinCFG("mixins.stellar_core_cucumber.json",               "cucumber");
         addModdedMixinCFG("mixins.stellar_core_customloadingscreen.json",    "customloadingscreen");
         addModdedMixinCFG("mixins.stellar_core_customstartinggear.json",     "customstartinggear");

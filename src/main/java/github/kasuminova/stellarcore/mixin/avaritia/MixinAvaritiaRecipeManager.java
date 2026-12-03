@@ -1,18 +1,23 @@
 package github.kasuminova.stellarcore.mixin.avaritia;
 
 import github.kasuminova.stellarcore.common.config.StellarCoreConfig;
+import github.kasuminova.stellarcore.common.util.ArchivePathIndex;
 import github.kasuminova.stellarcore.common.util.StellarEnvironment;
 import morph.avaritia.recipe.AvaritiaRecipeManager;
 import morph.avaritia.recipe.IRecipeFactory;
 import morph.avaritia.recipe.compressor.ICompressorRecipe;
 import morph.avaritia.recipe.extreme.IExtremeRecipe;
 import net.minecraft.util.ResourceLocation;
+import net.minecraftforge.fml.common.ModContainer;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.injection.At;
+import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
+import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 
+import java.io.File;
 import java.util.List;
 import java.util.Map;
 import java.util.function.Consumer;
@@ -32,6 +37,18 @@ public class MixinAvaritiaRecipeManager {
     @Final
     @Shadow
     public static Map<ResourceLocation, ICompressorRecipe> COMPRESSOR_RECIPES;
+
+    @Inject(method = "loadFactories", at = @At("HEAD"), cancellable = true)
+    private static void injectLoadFactoriesHead(final ModContainer mod, final CallbackInfo ci) {
+        if (!StellarCoreConfig.PERFORMANCE.avaritia.avaritiaRecipeManager) {
+            return;
+        }
+        File source = mod.getSource();
+        if (source != null && source.isFile() && !ArchivePathIndex.mayContainPath(
+                source, "assets/" + mod.getModId() + "/avaritia_recipes/_factories.json")) {
+            ci.cancel();
+        }
+    }
 
     @Redirect(
             method = "loadFactories",

@@ -7,6 +7,7 @@ import github.kasuminova.stellarcore.common.util.StellarLog;
 import github.kasuminova.stellarcore.mixin.util.StellarCoreResourcePack;
 import github.kasuminova.stellarcore.shaded.org.jctools.maps.NonBlockingHashMap;
 import net.minecraft.client.resources.DefaultResourcePack;
+import net.minecraft.client.resources.FolderResourcePack;
 import net.minecraft.client.resources.ResourceIndex;
 import net.minecraft.util.ResourceLocation;
 import org.spongepowered.asm.mixin.Final;
@@ -19,8 +20,12 @@ import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
 
 import javax.annotation.Nullable;
+import java.io.File;
 import java.io.IOException;
 import java.io.InputStream;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.reflect.Method;
 import java.net.URL;
 import java.util.Map;
 
@@ -60,6 +65,13 @@ public abstract class MixinDefaultResourcePack implements StellarCoreResourcePac
 
     @Unique
     private boolean stellar_core$probeResource(final ResourceLocation location) {
+        ClasspathAssetIndex index = stellar_core$assetIndex;
+        if (index != null && location.getClass() == ResourceLocation.class) {
+            int status = index.probe("/assets/" + location.getNamespace() + "/" + location.getPath());
+            if (status == ClasspathAssetIndex.PROBE_INDEXED_JAR) {
+                return true;
+            }
+        }
         InputStream stream = this.getResourceStream(location);
         if (stream == null) {
             return this.resourceIndex.isFileExisting(location);
@@ -71,16 +83,53 @@ public abstract class MixinDefaultResourcePack implements StellarCoreResourcePac
         return true;
     }
 
-    // 仅拦截实际的类路径查找；OptiFine 在此前提供的资源流和原路径校验照常执行。
+    // 仅拦截实际的类路径查找；命中时 O(1) 返回精确 JAR URL，OptiFine 在此前提供的资源流照常执行。
     @Redirect(method = "getResourceStream", at = @At(value = "INVOKE",
             target = "Ljava/lang/Class;getResource(Ljava/lang/String;)Ljava/net/URL;", remap = false), require = 1)
     private URL stellar_core$findClasspathResource(final Class<?> owner, final String path,
                                                    @Share("locatedResource") final LocalRef<URL> locatedResource) {
         ClasspathAssetIndex index = stellar_core$assetIndex;
-        URL url = index != null && owner == DefaultResourcePack.class && index.definitelyMissing(path)
-                ? null : owner.getResource(path);
+        URL url = index != null && owner == DefaultResourcePack.class
+                ? index.resolve(path, owner)
+                : owner.getResource(path);
         locatedResource.set(url);
         return url;
+    }
+
+    @Unique
+    private static final MethodHandle STELLAR_CORE$VALIDATE_PATH = stellar_core$resolveValidatePath();
+
+    @Unique
+    private static MethodHandle stellar_core$resolveValidatePath() {
+        for (String name : new String[]{"func_191384_a", "validatePath"}) {
+            try {
+                Method m = FolderResourcePack.class.getDeclaredMethod(name, File.class, String.class);
+                m.setAccessible(true);
+                return MethodHandles.lookup().unreflect(m);
+            } catch (NoSuchMethodException ignored) {
+            } catch (IllegalAccessException e) {
+                throw new IllegalStateException("Cannot unreflect FolderResourcePack." + name, e);
+            }
+        }
+        throw new IllegalStateException("Missing FolderResourcePack.validatePath");
+    }
+
+    // JAR / 虚拟来源条目不会通过文件系统的路径规范化校验（Windows 每次都会抛 IOException），仅对磁盘 file: 来源保留原校验。
+    @Redirect(method = "getResourceStream", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/resources/FolderResourcePack;validatePath(Ljava/io/File;Ljava/lang/String;)Z"), require = 1)
+    private boolean stellar_core$validateClasspathPath(final File file, final String filepath,
+                                                       @Share("locatedResource") final LocalRef<URL> locatedResource) throws IOException {
+        URL url = locatedResource.get();
+        if (url != null && !"file".equals(url.getProtocol())) {
+            return true;
+        }
+        try {
+            return (boolean) STELLAR_CORE$VALIDATE_PATH.invokeExact(file, filepath);
+        } catch (IOException | RuntimeException | Error e) {
+            throw e;
+        } catch (Throwable t) {
+            throw new IOException(t);
+        }
     }
 
     // 正常分支与路径校验的 IOException 回退都复用本次调用的 URL，避免重复搜索类路径。
