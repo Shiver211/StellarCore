@@ -356,6 +356,11 @@ public class Performance {
 
     public static class Forge {
 
+        @Config.Comment("(Load Time | Memory) Parse language files without per-line lists or unnecessary format matchers, preserving Forge escaped properties.")
+        @Config.RequiresMcRestart
+        @Config.Name("LanguageLoading")
+        public boolean languageLoading = true;
+
         @Config.Comment({
                 "Freeze global quad and unpacked-data pools after the loading reset.",
                 "Keeps startup deduplication, then prevents runtime models from repopulating the pools.",

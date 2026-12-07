@@ -3,10 +3,19 @@
 仓库：https://github.com/Shiver211/StellarCore/tree/gc2-1.5.22
 
 基线固定为 `47477615e390eed9a55c140e8af57f8cf209da70`，提交时间
-`2025-04-30 22:57:48 +08:00`，原版本号 `1.5.22`。维护版本为 `1.5.22-gc2.11`。
+`2025-04-30 22:57:48 +08:00`，原版本号 `1.5.22`。维护版本为 `1.5.22-gc2.12`。
 后续移植在 `gc2-1.5.22` 上单独提交，不合并新版 master 的全部改动。
 
 ## 已迁移内容
+
+gc2.12 移植上游 `1a3e29f` 的语言加载优化：Forge 从已缓冲的 UTF-8 内容识别 `PARSE_ESCAPES`，仍交给 `Properties.load` 解析转义；原版 Locale 直接扫描字符缓冲，减少每行列表、数组及无用的格式匹配器。保留 Forge hook、重复键覆盖顺序与调用方关流行为。
+
+`LanguageLoadingReplayTest` 的 2 项测试通过：提取实际 Forge/Locale 与新 Mixin 的方法字节码进行对照，覆盖转义、Unicode、格式符、混合换行、重复键写入顺序、一万行文件和读取失败。游戏内语言切换与启动收益待实机验收。
+
+```text
+# general.performance.forge；设为 false 并重启可恢复原解析路径。
+B:LanguageLoading=true
+```
 
 gc2.11 移植上游 `7b701e8` 的 PNG 单次读取：并行纹理加载中通过同一资源流读取 PNG 尺寸、动画元数据及像素；保留 1.5.22 的 BufferedImage/RGB 缓存与 OptiFine 路径。失败预读会关流并清理缓存，后续沿用原加载路径。
 
