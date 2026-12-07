@@ -1,6 +1,7 @@
 package github.kasuminova.stellarcore.mixin.minecraft.texture_load;
 
 import com.llamalad7.mixinextras.sugar.Local;
+import github.kasuminova.stellarcore.client.texture.AtlasPngReader;
 import github.kasuminova.stellarcore.client.texture.SpriteBufferedImageCache;
 import github.kasuminova.stellarcore.common.config.StellarCoreConfig;
 import github.kasuminova.stellarcore.common.util.StellarLog;
@@ -15,6 +16,7 @@ import net.minecraft.client.resources.data.IMetadataSection;
 import net.minecraft.util.ResourceLocation;
 import net.minecraftforge.fml.client.FMLClientHandler;
 import net.minecraftforge.fml.relauncher.ReflectionHelper;
+import org.apache.commons.io.IOUtils;
 import org.spongepowered.asm.mixin.Final;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Shadow;
@@ -68,6 +70,8 @@ public abstract class MixinTextureMap {
         stellar_core$cachedTextures = Collections.newSetFromMap(new NonBlockingIdentityHashMap<>());
         stellar_core$cachedLocations = new NonBlockingHashSet<>();
         Future<Integer> detectMaxMipmapLevelTask = stellar_core$initializeOptifineTask(resourceManager);
+        final AtlasPngReader pngReader = StellarCoreConfig.PERFORMANCE.vanilla.singleReadAtlasPng
+                ? AtlasPngReader.forAtlas() : null;
         mapRegisteredSprites.values().parallelStream().forEach((sprite -> {
             ResourceLocation location = getResourceLocation(sprite);
             if (sprite.hasCustomLoader(resourceManager, location)) {
@@ -75,24 +79,31 @@ public abstract class MixinTextureMap {
             }
 
             IResource resource = null;
+            boolean prefetched = false;
             try {
-                PngSizeInfo pngSizeInfo = PngSizeInfo.makeFromResource(resourceManager.getResource(location));
-                resource = resourceManager.getResource(location);
-                boolean hasAnimation = resource.getMetadata("animation") != null;
-                sprite.loadSprite(pngSizeInfo, hasAnimation);
-
-                // Cache BufferedImage
-                BufferedImage image = TextureUtil.readBufferedImage(resource.getInputStream());
+                final BufferedImage image;
+                if (pngReader != null) {
+                    resource = resourceManager.getResource(location);
+                    image = pngReader.read(resource, sprite);
+                } else {
+                    PngSizeInfo pngSizeInfo = PngSizeInfo.makeFromResource(resourceManager.getResource(location));
+                    resource = resourceManager.getResource(location);
+                    sprite.loadSprite(pngSizeInfo, resource.getMetadata("animation") != null);
+                    image = TextureUtil.readBufferedImage(resource.getInputStream());
+                }
                 int[] rgb = image.getRGB(0, 0, image.getWidth(), image.getHeight(), new int[image.getWidth() * image.getHeight()], 0, image.getWidth());
                 SpriteBufferedImageCache.INSTANCE.put(sprite, image, rgb);
+                SpriteBufferedImageCache.INSTANCE.put(sprite, resource);
 
                 stellar_core$cachedTextures.add(sprite);
                 stellar_core$cachedLocations.add(location);
+                prefetched = true;
             } catch (Throwable e) {
                 StellarLog.LOG.warn(e);
             } finally {
-                if (resource != null) {
-                    SpriteBufferedImageCache.INSTANCE.put(sprite, resource);
+                if (!prefetched) {
+                    SpriteBufferedImageCache.INSTANCE.remove(sprite);
+                    IOUtils.closeQuietly(resource);
                 }
             }
         }));

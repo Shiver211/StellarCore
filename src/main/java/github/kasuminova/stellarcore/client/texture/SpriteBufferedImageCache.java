@@ -44,4 +44,10 @@ public class SpriteBufferedImageCache {
         resourceCache.clear();
     }
 
+    public void remove(TextureAtlasSprite sprite) {
+        cache.remove(sprite);
+        rgbCache.remove(sprite);
+        IOUtils.closeQuietly(resourceCache.remove(sprite));
+    }
+
 }

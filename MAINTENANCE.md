@@ -3,10 +3,20 @@
 仓库：https://github.com/Shiver211/StellarCore/tree/gc2-1.5.22
 
 基线固定为 `47477615e390eed9a55c140e8af57f8cf209da70`，提交时间
-`2025-04-30 22:57:48 +08:00`，原版本号 `1.5.22`。维护版本为 `1.5.22-gc2.9`。
+`2025-04-30 22:57:48 +08:00`，原版本号 `1.5.22`。维护版本为 `1.5.22-gc2.11`。
 后续移植在 `gc2-1.5.22` 上单独提交，不合并新版 master 的全部改动。
 
 ## 已迁移内容
+
+gc2.11 移植上游 `7b701e8` 的 PNG 单次读取：并行纹理加载中通过同一资源流读取 PNG 尺寸、动画元数据及像素；保留 1.5.22 的 BufferedImage/RGB 缓存与 OptiFine 路径。失败预读会关流并清理缓存，后续沿用原加载路径。
+
+`AtlasPngReaderTest` 的 2 项测试通过，覆盖小调色板/交错动画 PNG、大 RGBA PNG 的像素一致性、单次开流和损坏文件关流。游戏画面及启动收益待实机验收。
+
+```text
+# general.performance.vanilla；要求 ParallelTextureLoad=true。
+B:SingleReadAtlasPng=true
+# 设为 false 并重启可恢复原 PNG 读取路径。
+```
 
 gc2.9 集中修复 CTM：
 

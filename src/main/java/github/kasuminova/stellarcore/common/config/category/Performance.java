@@ -148,6 +148,11 @@ public class Performance {
         @Config.Name("ParallelTextureLoad")
         public boolean parallelTextureLoad = false;
 
+        @Config.Comment("(Load Time) Read standard atlas PNG pixels and animation metadata from one resource during parallel texture loading.")
+        @Config.RequiresMcRestart
+        @Config.Name("SingleReadAtlasPng")
+        public boolean singleReadAtlasPng = true;
+
         @Config.Comment("(Client Performance) Improve the Map data structures of StateMapperBase to make them faster (~30%).")
         @Config.RequiresMcRestart
         @Config.Name("StateMapperBaseImprovements")
