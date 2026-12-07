@@ -3,10 +3,21 @@
 仓库：https://github.com/Shiver211/StellarCore/tree/gc2-1.5.22
 
 基线固定为 `47477615e390eed9a55c140e8af57f8cf209da70`，提交时间
-`2025-04-30 22:57:48 +08:00`，原版本号 `1.5.22`。维护版本为 `1.5.22-gc2.18`。
+`2025-04-30 22:57:48 +08:00`，原版本号 `1.5.22`。维护版本为 `1.5.22-gc2.19`。
 后续移植在 `gc2-1.5.22` 上单独提交，不合并新版 master 的全部改动。
 
 ## 已迁移内容
+
+gc2.19 移植上游 `522dfef` 的纹理上传缓冲缩容：`TextureUtil.DATA_BUFFER` 初始由 4194304 个 int（16 MiB）降至 65536 个 int（256 KiB），减少初始直接缓冲容量 15.75 MiB。数组和 BufferedImage 上传均保留完整行分块；超宽纹理按需扩容以容纳一行，扩容后复用缓冲。红青立体模式只转换当前片段，避免小分块触发整张源图的重复转换和分配。
+
+```text
+# general.performance.vanilla；默认开启，false 并重启可回退。
+B:TextureUploadBuffer=true
+```
+
+实例没有 OptiFine，本次验证以原版路径为准；代码保留上游的 OptiFine 自动停用条件。`TextureUploadReplayTest` 的 4 项测试重放真实 Minecraft 方法及新 Mixin，核对三个容量常量注入点，覆盖初始直接容量、分块边界/末段、像素/alpha/偏移、BufferedImage、mipmap、过滤/钳制参数、红青立体片段转换、源数组不变以及超宽扩容复用。仅替代 GL 上传为记录器，尚未在游戏内检查画面；上传调用次数会增加，实际内存和性能收益待实测。
+
+2026-12-07 的完整 `test build` 通过，60 项测试无失败或跳过。安装包已核对新类、客户端 JSON、原区块配置、版本元数据、三个容量常量声明和缓冲/转换/上传方法的 SRG 映射；加载条件仍由独立配置开关控制。
 
 gc2.18 移植上游 `7b701e8` 的强加载区块去重：票据按唯一坐标查询/加载，全部在调用线程执行；普通区块迭代器惰性跳过已返回的强加载坐标，避免同一区块重复 tick。profiler 使用成对的子区段，保留调用方区段。
 
@@ -125,7 +136,7 @@ GitHub Actions 同步使用 JDK 17。
 ```powershell
 $env:JAVA_HOME = 'C:\Program Files\Java\jdk-17'
 .\gradlew.bat test build --no-daemon --console=plain
-# 游戏安装包：build/libs/StellarCore-1.5.22-gc2.18.jar
+# 游戏安装包：build/libs/StellarCore-1.5.22-gc2.19.jar
 # 不要安装 -dev、-sources 或 -javadoc 包。
 ```
 
@@ -159,7 +170,7 @@ gc2.3 使用从实际游戏抓取的类路径和 Forge 原协议处理器离线�
 
 ## 安装与回退
 
-当前构建为 `StellarCore-1.5.22-gc2.18.jar`，新增强加载区块去重，沿用 `general.performance.forge.ChunkManager` 开关。包含 gc2.15 的共享纹理像素、gc2.16 的 NBT 按需常量池及 gc2.17 的物品模型表缩容。AE2 变种表缩容需要使用本地 AE2 新构建；未自动替换游戏目录中的 JAR。
+当前构建为 `StellarCore-1.5.22-gc2.19.jar`，包含强加载区块去重和纹理上传缓冲缩容。前者沿用 `general.performance.forge.ChunkManager`，后者会生成默认开启的 `general.performance.vanilla.TextureUploadBuffer`。AE2 变种表缩容需要使用本地 AE2 新构建；未自动替换游戏目录中的 JAR。
 
 gc2.14 包含 gc2.11 的 PNG 单次读取、gc2.12 的语言解析、gc2.13 的缓冲释放/缩容和 IC2 电量条修复。退出游戏后备份并移出旧星核包，再安装 `StellarCore-1.5.22-gc2.14.jar`。已有配置会在首次启动时生成上述 4 个默认开启的新开关；PNG 优化要求原 `ParallelTextureLoad=true`。单项回退设对应开关为 false 并重启；IC2 修复随 JAR 回退。
 

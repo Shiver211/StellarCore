@@ -95,6 +95,11 @@ public class Performance {
         @Config.Name("TessellatorInitialCapacity")
         public boolean tessellatorInitialCapacity = true;
 
+        @Config.Comment("(Memory) Start the texture upload buffer at 256 KiB and upload complete row slices; wide textures grow the buffer. Disabled with OptiFine.")
+        @Config.RequiresMcRestart
+        @Config.Name("TextureUploadBuffer")
+        public boolean textureUploadBuffer = true;
+
         @Config.Comment({
                 "(Client Performance | Experimental) A feature from Patcher mod, using protocol CC-BY-NC-SA 4.0, if there are any copyright issues, please contact me to remove it.",
                 "Dramatically improves performance by limiting the HUD to a specified FPS, may not be compatible with older devices.",
