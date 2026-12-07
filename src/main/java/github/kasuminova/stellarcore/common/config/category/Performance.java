@@ -90,6 +90,11 @@ public class Performance {
 
     public static class Vanilla {
 
+        @Config.Comment("(Memory) Start the global and tile-entity tessellators at 64 KiB each; normal BufferBuilder growth is preserved.")
+        @Config.RequiresMcRestart
+        @Config.Name("TessellatorInitialCapacity")
+        public boolean tessellatorInitialCapacity = true;
+
         @Config.Comment({
                 "(Client Performance | Experimental) A feature from Patcher mod, using protocol CC-BY-NC-SA 4.0, if there are any copyright issues, please contact me to remove it.",
                 "Dramatically improves performance by limiting the HUD to a specified FPS, may not be compatible with older devices.",
@@ -355,6 +360,11 @@ public class Performance {
     }
 
     public static class Forge {
+
+        @Config.Comment("(Memory) Release the 16 MiB upload buffer after the splash thread finishes, restoring it if splash starts again.")
+        @Config.RequiresMcRestart
+        @Config.Name("ReleaseSplashUploadBuffer")
+        public boolean releaseSplashUploadBuffer = true;
 
         @Config.Comment("(Load Time | Memory) Parse language files without per-line lists or unnecessary format matchers, preserving Forge escaped properties.")
         @Config.RequiresMcRestart

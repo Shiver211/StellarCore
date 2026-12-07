@@ -12,7 +12,7 @@ plugins {
 
 // Project properties
 group = "github.kasuminova.stellarcore"
-version = "1.5.22-gc2.12"
+version = "1.5.22-gc2.13"
 
 // Set the toolchain version to decouple the Java we run Gradle with from the Java used to compile and run the mod
 java {
@@ -175,6 +175,10 @@ repositories {
 
 dependencies {
     testImplementation("junit:junit:4.13.2")
+    // 缓冲生命周期测试执行游戏原有的 LWJGL 分配函数，不需要原生库。
+    testRuntimeOnly("org.lwjgl.lwjgl:lwjgl:2.9.4-nightly-20150209") {
+        isTransitive = false
+    }
     annotationProcessor("com.github.bsideup.jabel:jabel-javac-plugin:0.4.2")
     compileOnly("com.github.bsideup.jabel:jabel-javac-plugin:0.4.2")
     // workaround for https://github.com/bsideup/jabel/issues/174

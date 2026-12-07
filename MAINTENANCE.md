@@ -3,10 +3,22 @@
 仓库：https://github.com/Shiver211/StellarCore/tree/gc2-1.5.22
 
 基线固定为 `47477615e390eed9a55c140e8af57f8cf209da70`，提交时间
-`2025-04-30 22:57:48 +08:00`，原版本号 `1.5.22`。维护版本为 `1.5.22-gc2.12`。
+`2025-04-30 22:57:48 +08:00`，原版本号 `1.5.22`。维护版本为 `1.5.22-gc2.13`。
 后续移植在 `gc2-1.5.22` 上单独提交，不合并新版 master 的全部改动。
 
 ## 已迁移内容
+
+gc2.13 移植上游 `ae55d8a` 与 `951f20e`：SplashProgress.finish 返回且启动线程停止后，将 16 MiB 上传缓冲引用置空；再次 start 时恢复。全局/TESR Tessellator 的初始容量降至 64 KiB，不修改 BufferBuilder 扩容或顶点写入。堆外内存由 JVM 回收，并非置空后立即归还。
+
+2 项缓冲测试通过：真实 BufferBuilder 从 64 KiB 扩容后全部顶点字节保持一致；直接调用生命周期 Mixin 验证存活线程保留缓冲、结束后释放、重新启动恢复直接缓冲且不重复替换。Mixin 编译映射检查通过；游戏内绘制及实际内存收益待实机验收。
+
+```text
+# general.performance.forge
+B:ReleaseSplashUploadBuffer=true
+# general.performance.vanilla
+B:TessellatorInitialCapacity=true
+# 两项均可设为 false 并重启以单独回退。
+```
 
 gc2.12 移植上游 `1a3e29f` 的语言加载优化：Forge 从已缓冲的 UTF-8 内容识别 `PARSE_ESCAPES`，仍交给 `Properties.load` 解析转义；原版 Locale 直接扫描字符缓冲，减少每行列表、数组及无用的格式匹配器。保留 Forge hook、重复键覆盖顺序与调用方关流行为。
 
