@@ -3,10 +3,19 @@
 仓库：https://github.com/Shiver211/StellarCore/tree/gc2-1.5.22
 
 基线固定为 `47477615e390eed9a55c140e8af57f8cf209da70`，提交时间
-`2025-04-30 22:57:48 +08:00`，原版本号 `1.5.22`。维护版本为 `1.5.22-gc2.17`。
+`2025-04-30 22:57:48 +08:00`，原版本号 `1.5.22`。维护版本为 `1.5.22-gc2.18`。
 后续移植在 `gc2-1.5.22` 上单独提交，不合并新版 master 的全部改动。
 
 ## 已迁移内容
+
+gc2.18 移植上游 `7b701e8` 的强加载区块去重：票据按唯一坐标查询/加载，全部在调用线程执行；普通区块迭代器惰性跳过已返回的强加载坐标，避免同一区块重复 tick。profiler 使用成对的子区段，保留调用方区段。
+
+```text
+# general.performance.forge；沿用原开关，false 并重启可回退。
+B:ChunkManager=true
+```
+
+`ForcedChunkIterationTest` 的 3 项测试通过，提取实际 Mixin 及 lambda 字节码执行，覆盖多票据重复位置、已加载/未加载、普通区块重叠、引用身份不同的同坐标区块、负坐标、空票据、主线程查询和惰性消费。未启动游戏，实际 tick 耗时待实测。
 
 gc2.17 移植上游 `7b701e8` 的 Forge 物品模型表缩容：`register` 和 `rebuildCache` 中的每物品 metadata 表以 1 为初始容量，保留原哈希表扩容、模型查找和重建。Mixin 优先级 1100，沿用上游对 VintageFix 重写的兼容方式。
 
@@ -116,7 +125,7 @@ GitHub Actions 同步使用 JDK 17。
 ```powershell
 $env:JAVA_HOME = 'C:\Program Files\Java\jdk-17'
 .\gradlew.bat test build --no-daemon --console=plain
-# 游戏安装包：build/libs/StellarCore-1.5.22-gc2.17.jar
+# 游戏安装包：build/libs/StellarCore-1.5.22-gc2.18.jar
 # 不要安装 -dev、-sources 或 -javadoc 包。
 ```
 
@@ -150,7 +159,7 @@ gc2.3 使用从实际游戏抓取的类路径和 Forge 原协议处理器离线�
 
 ## 安装与回退
 
-当前使用 `StellarCore-1.5.22-gc2.17.jar`，包含 gc2.15 的共享纹理像素、gc2.16 的 NBT 按需常量池及 gc2.17 的物品模型表缩容。已有配置会生成默认开启的 `ItemModelMesherCapacity`，其余两项沿用原开关。AE2 变种表缩容需要使用本地 AE2 新构建；未自动替换游戏目录中的 JAR。
+当前构建为 `StellarCore-1.5.22-gc2.18.jar`，新增强加载区块去重，沿用 `general.performance.forge.ChunkManager` 开关。包含 gc2.15 的共享纹理像素、gc2.16 的 NBT 按需常量池及 gc2.17 的物品模型表缩容。AE2 变种表缩容需要使用本地 AE2 新构建；未自动替换游戏目录中的 JAR。
 
 gc2.14 包含 gc2.11 的 PNG 单次读取、gc2.12 的语言解析、gc2.13 的缓冲释放/缩容和 IC2 电量条修复。退出游戏后备份并移出旧星核包，再安装 `StellarCore-1.5.22-gc2.14.jar`。已有配置会在首次启动时生成上述 4 个默认开启的新开关；PNG 优化要求原 `ParallelTextureLoad=true`。单项回退设对应开关为 false 并重启；IC2 修复随 JAR 回退。
 
