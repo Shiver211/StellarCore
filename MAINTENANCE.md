@@ -3,10 +3,21 @@
 仓库：https://github.com/Shiver211/StellarCore/tree/gc2-1.5.22
 
 基线固定为 `47477615e390eed9a55c140e8af57f8cf209da70`，提交时间
-`2025-04-30 22:57:48 +08:00`，原版本号 `1.5.22`。维护版本为 `1.5.22-gc2.16`。
+`2025-04-30 22:57:48 +08:00`，原版本号 `1.5.22`。维护版本为 `1.5.22-gc2.17`。
 后续移植在 `gc2-1.5.22` 上单独提交，不合并新版 master 的全部改动。
 
 ## 已迁移内容
+
+gc2.17 移植上游 `7b701e8` 的 Forge 物品模型表缩容：`register` 和 `rebuildCache` 中的每物品 metadata 表以 1 为初始容量，保留原哈希表扩容、模型查找和重建。Mixin 优先级 1100，沿用上游对 VintageFix 重写的兼容方式。
+
+```text
+# general.performance.forge；设为 false 并重启可恢复默认初始容量。
+B:ItemModelMesherCapacity=true
+```
+
+AE2 对应缩容直接落在本地 `Applied-Energistics-2` 的 `NormalItemVariantList.records`：初始容量为 2，提交 `ae575296c`。没有添加 AE2 缩容 Mixin；原有未提交的 `OreHelper` 修改已保留。AE2 的完整 `test build` 通过。
+
+2026-12-07 的完整构建通过：StellarCore 53 项、AE2 87 项测试无失败或跳过。核对安装包新增类、客户端 Mixin 配置、版本元数据和 `register`/`rebuildCache` 的 SRG 映射；真实 Forge 字节码分别有 2/1 个目标构造点。直接调用新 Mixin 工厂和本地 AE2 新构建中的 records 表，验证初始槽位为 2/4、256 条目扩容与查询、引用身份以及模型表清空重建。该离线验证未启动游戏，画面、资源重载和实际内存收益待实机验收。
 
 gc2.16 移植上游 `7b701e8` 的 NBT 常量池按需创建：byte 仍预创建 256 个常量，short/int/long/float/double 的 327680 个对象改为请求时创建，索引数组保留。原子发布保证并发复用同一实例；范围、浮点整数归一化和 `NBTPrimitiveConstantsPool` 开关保持原行为。
 
@@ -105,7 +116,7 @@ GitHub Actions 同步使用 JDK 17。
 ```powershell
 $env:JAVA_HOME = 'C:\Program Files\Java\jdk-17'
 .\gradlew.bat test build --no-daemon --console=plain
-# 游戏安装包：build/libs/StellarCore-1.5.22-gc2.14.jar
+# 游戏安装包：build/libs/StellarCore-1.5.22-gc2.17.jar
 # 不要安装 -dev、-sources 或 -javadoc 包。
 ```
 
@@ -138,6 +149,8 @@ gc2.3 使用从实际游戏抓取的类路径和 Forge 原协议处理器离线�
 构建耗时 503ms；尚待纹理目检及 F3+T 资源重载验收。
 
 ## 安装与回退
+
+当前使用 `StellarCore-1.5.22-gc2.17.jar`，包含 gc2.15 的共享纹理像素、gc2.16 的 NBT 按需常量池及 gc2.17 的物品模型表缩容。已有配置会生成默认开启的 `ItemModelMesherCapacity`，其余两项沿用原开关。AE2 变种表缩容需要使用本地 AE2 新构建；未自动替换游戏目录中的 JAR。
 
 gc2.14 包含 gc2.11 的 PNG 单次读取、gc2.12 的语言解析、gc2.13 的缓冲释放/缩容和 IC2 电量条修复。退出游戏后备份并移出旧星核包，再安装 `StellarCore-1.5.22-gc2.14.jar`。已有配置会在首次启动时生成上述 4 个默认开启的新开关；PNG 优化要求原 `ParallelTextureLoad=true`。单项回退设对应开关为 false 并重启；IC2 修复随 JAR 回退。
 

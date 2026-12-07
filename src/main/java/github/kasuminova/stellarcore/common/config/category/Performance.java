@@ -361,6 +361,11 @@ public class Performance {
 
     public static class Forge {
 
+        @Config.Comment("(Client Memory) Start each item's metadata model maps at one entry, retaining automatic growth and cache rebuilding.")
+        @Config.RequiresMcRestart
+        @Config.Name("ItemModelMesherCapacity")
+        public boolean itemModelMesherCapacity = true;
+
         @Config.Comment("(Memory) Release the 16 MiB upload buffer after the splash thread finishes, restoring it if splash starts again.")
         @Config.RequiresMcRestart
         @Config.Name("ReleaseSplashUploadBuffer")

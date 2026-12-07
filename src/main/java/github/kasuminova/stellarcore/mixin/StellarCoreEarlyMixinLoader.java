@@ -25,6 +25,7 @@ public class StellarCoreEarlyMixinLoader implements IFMLLoadingPlugin {
         addMixinCFG("mixins.stellar_core_minecraft_tessellator_capacity.json",    () -> StellarCoreConfig.PERFORMANCE.vanilla.tessellatorInitialCapacity);
 
         addMixinCFG("mixins.stellar_core_forge_language_loading.json",           () -> StellarCoreConfig.PERFORMANCE.forge.languageLoading);
+        addMixinCFG("mixins.stellar_core_forge_itemmodel.json",                  () -> StellarCoreConfig.PERFORMANCE.forge.itemModelMesherCapacity);
 
         addMixinCFG("mixins.stellar_core_minecraft_advancements.json",           () -> StellarCoreConfig.FEATURES.vanilla.asyncAdvancementSerialize);
         addMixinCFG("mixins.stellar_core_minecraft_bakedmodel.json",             () -> StellarCoreConfig.PERFORMANCE.vanilla.simpleBakedModelCanonicalization);
