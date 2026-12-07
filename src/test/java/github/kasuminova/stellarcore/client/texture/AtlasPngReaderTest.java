@@ -14,6 +14,7 @@ import javax.imageio.ImageWriteParam;
 import javax.imageio.ImageWriter;
 import javax.imageio.stream.ImageOutputStream;
 import java.awt.image.BufferedImage;
+import java.awt.image.DataBufferInt;
 import java.awt.image.IndexColorModel;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
@@ -25,6 +26,8 @@ import java.util.Random;
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 
@@ -74,6 +77,19 @@ public class AtlasPngReaderTest {
         assertEquals(1, resource.opens);
         assertTrue(resource.closed);
         assertEquals(animation, resource.getMetadata("animation") != null);
+
+        // 用实际解码结果验证共享视图的颜色、透明度及带偏移的子区域读取。
+        final int[] pixels = actual.getRGB(0, 0, width, height, null, 0, width);
+        final SpriteBufferedImageCache cache = new SpriteBufferedImageCache();
+        cache.put(sprite, width, height, pixels);
+        final BufferedImage view = cache.getImage(sprite);
+        assertSame(pixels, ((DataBufferInt) view.getRaster().getDataBuffer()).getData());
+        assertArrayEquals(pixels, view.getRGB(0, 0, width, height, null, 0, width));
+        assertArrayEquals(expected.getRGB(2, 3, 4, 5, new int[35], 2, 6),
+            view.getRGB(2, 3, 4, 5, new int[35], 2, 6));
+        assertSame(pixels, cache.getRGBAndRemove(sprite));
+        assertNull(cache.getImage(sprite));
+        assertNull(cache.getRGBAndRemove(sprite));
     }
 
     @Test

@@ -3,10 +3,14 @@
 仓库：https://github.com/Shiver211/StellarCore/tree/gc2-1.5.22
 
 基线固定为 `47477615e390eed9a55c140e8af57f8cf209da70`，提交时间
-`2025-04-30 22:57:48 +08:00`，原版本号 `1.5.22`。维护版本为 `1.5.22-gc2.14`。
+`2025-04-30 22:57:48 +08:00`，原版本号 `1.5.22`。维护版本为 `1.5.22-gc2.15`。
 后续移植在 `gc2-1.5.22` 上单独提交，不合并新版 master 的全部改动。
 
 ## 已迁移内容
+
+gc2.15 移植上游 `7b701e8` 的纹理缓存共享像素：仅保存尺寸和 RGB 数组，读取时创建共享数组的 BufferedImage 视图，取走 RGB 时移除图像缓存。保留原引用身份键、资源关流、并行纹理加载和 OptiFine 路径；沿用 `ParallelTextureLoad` 开关。
+
+`AtlasPngReaderTest` 的 2 项测试通过，新增验证实际调色板/交错动画及 RGBA PNG 的共享视图、透明度、带偏移的子区域读取和取走像素后清除图像引用。
 
 gc2.14 移植上游 `1165afb` 的 IC2 电量条修复：`ElectricItemNonDurability=false` 时，充电/放电均在原 `DamageHandler.setDamage` 后立即返回，不再将显示 damage 清零。开关为 true 的零耐久逻辑保持原行为。
 

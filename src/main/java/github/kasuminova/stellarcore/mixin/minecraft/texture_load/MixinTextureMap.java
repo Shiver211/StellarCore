@@ -92,7 +92,7 @@ public abstract class MixinTextureMap {
                     image = TextureUtil.readBufferedImage(resource.getInputStream());
                 }
                 int[] rgb = image.getRGB(0, 0, image.getWidth(), image.getHeight(), new int[image.getWidth() * image.getHeight()], 0, image.getWidth());
-                SpriteBufferedImageCache.INSTANCE.put(sprite, image, rgb);
+                SpriteBufferedImageCache.INSTANCE.put(sprite, image.getWidth(), image.getHeight(), rgb);
                 SpriteBufferedImageCache.INSTANCE.put(sprite, resource);
 
                 stellar_core$cachedTextures.add(sprite);
