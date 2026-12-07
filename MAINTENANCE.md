@@ -3,10 +3,14 @@
 仓库：https://github.com/Shiver211/StellarCore/tree/gc2-1.5.22
 
 基线固定为 `47477615e390eed9a55c140e8af57f8cf209da70`，提交时间
-`2025-04-30 22:57:48 +08:00`，原版本号 `1.5.22`。维护版本为 `1.5.22-gc2.13`。
+`2025-04-30 22:57:48 +08:00`，原版本号 `1.5.22`。维护版本为 `1.5.22-gc2.14`。
 后续移植在 `gc2-1.5.22` 上单独提交，不合并新版 master 的全部改动。
 
 ## 已迁移内容
+
+gc2.14 移植上游 `1165afb` 的 IC2 电量条修复：`ElectricItemNonDurability=false` 时，充电/放电均在原 `DamageHandler.setDamage` 后立即返回，不再将显示 damage 清零。开关为 true 的零耐久逻辑保持原行为。
+
+2026-12-07 的完整 `test build` 通过，50 项测试无失败或跳过。已核对安装包的新类/Mixin 配置、版本元数据、Locale 的 SRG 方法/字段，以及 IC2 两条分支的打包字节码。IC2 源码与上游修复一致；实际游戏启动、F3+T、语言切换、画面和性能收益仍待实机验收。
 
 gc2.13 移植上游 `ae55d8a` 与 `951f20e`：SplashProgress.finish 返回且启动线程停止后，将 16 MiB 上传缓冲引用置空；再次 start 时恢复。全局/TESR Tessellator 的初始容量降至 64 KiB，不修改 BufferBuilder 扩容或顶点写入。堆外内存由 JVM 回收，并非置空后立即归还。
 
@@ -93,7 +97,7 @@ GitHub Actions 同步使用 JDK 17。
 ```powershell
 $env:JAVA_HOME = 'C:\Program Files\Java\jdk-17'
 .\gradlew.bat test build --no-daemon --console=plain
-# 游戏安装包：build/libs/StellarCore-1.5.22-gc2.9.jar
+# 游戏安装包：build/libs/StellarCore-1.5.22-gc2.14.jar
 # 不要安装 -dev、-sources 或 -javadoc 包。
 ```
 
@@ -126,6 +130,8 @@ gc2.3 使用从实际游戏抓取的类路径和 Forge 原协议处理器离线�
 构建耗时 503ms；尚待纹理目检及 F3+T 资源重载验收。
 
 ## 安装与回退
+
+gc2.14 包含 gc2.11 的 PNG 单次读取、gc2.12 的语言解析、gc2.13 的缓冲释放/缩容和 IC2 电量条修复。退出游戏后备份并移出旧星核包，再安装 `StellarCore-1.5.22-gc2.14.jar`。已有配置会在首次启动时生成上述 4 个默认开启的新开关；PNG 优化要求原 `ParallelTextureLoad=true`。单项回退设对应开关为 false 并重启；IC2 修复随 JAR 回退。
 
 在游戏退出后操作。备份放到 `minecraft` 外，避免被模组或补丁加载器再次扫描。
 
