@@ -1,6 +1,8 @@
 package github.kasuminova.stellarcore.client.resource;
 
 import github.kasuminova.stellarcore.common.util.StellarLog;
+import github.kasuminova.stellarcore.common.config.StellarCoreConfig;
+import net.minecraftforge.fml.common.Loader;
 import github.kasuminova.stellarcore.mixin.util.StellarCoreResourcePack;
 import it.unimi.dsi.fastutil.objects.ObjectArrayList;
 import it.unimi.dsi.fastutil.objects.ReferenceOpenHashSet;
@@ -33,6 +35,10 @@ public class ResourceExistingCache {
 
     public static void enableCache() {
         DirectoryResourceIndex.enable();
+        if (StellarCoreConfig.PERFORMANCE.vanilla.directoryResourcePackIndex && Loader.isModLoaded("resourceloader")) {
+            DirectoryResourceIndex.preload(ResourceLoaderIndexSupport.resolveGameSubdir("resources"));
+            DirectoryResourceIndex.preload(ResourceLoaderIndexSupport.resolveGameSubdir("oresources"));
+        }
         RESOURCE_PACKS.forEach(StellarCoreResourcePack::stellar_core$enableCache);
         StellarLog.LOG.info("[StellarCore-ResourceExistingCache] Resource cache enabled.");
     }

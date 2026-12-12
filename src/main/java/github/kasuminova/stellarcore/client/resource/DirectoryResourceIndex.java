@@ -11,6 +11,7 @@ import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.atomic.AtomicLong;
 
 /** 仅在一次模型加载期间共享目录快照；资源重载和加载结束都释放。 */
@@ -23,6 +24,13 @@ public final class DirectoryResourceIndex {
 
     public static void enable() {
         session = new Session(Boolean.getBoolean("stellarcore.verifyDirectoryResourceIndex"));
+    }
+
+    public static void preload(File root) {
+        Session current = session;
+        if (current != null && root != null && !current.verify) {
+            current.snapshotFuture(root.toPath().toAbsolutePath().normalize(), true);
+        }
     }
 
     public static void disable() {
@@ -319,7 +327,7 @@ public final class DirectoryResourceIndex {
 
     private static final class Session {
         final ConcurrentHashMap<String, Snapshot> byRawPath = new ConcurrentHashMap<>();
-        final ConcurrentHashMap<Path, Snapshot> byRealPath = new ConcurrentHashMap<>();
+        final ConcurrentHashMap<Path, CompletableFuture<Snapshot>> byRealPath = new ConcurrentHashMap<>();
         final boolean verify;
         final AtomicLong queries = new AtomicLong();
         final AtomicLong mismatches = new AtomicLong();
@@ -331,9 +339,26 @@ public final class DirectoryResourceIndex {
             Snapshot cached = byRawPath.get(rawKey);
             if (cached != null) return cached;
             Path realRoot = root.toPath().toAbsolutePath().normalize();
-            Snapshot resolved = byRealPath.computeIfAbsent(realRoot, DirectoryResourceIndex::scan);
+            Snapshot resolved = snapshotFuture(realRoot, false).join();
             byRawPath.putIfAbsent(rawKey, resolved);
             return resolved;
+        }
+
+        CompletableFuture<Snapshot> snapshotFuture(Path root, boolean background) {
+            // Publish before doing any I/O: scans of unrelated roots must not contend on a map bin.
+            CompletableFuture<Snapshot> future = new CompletableFuture<>();
+            CompletableFuture<Snapshot> existing = byRealPath.putIfAbsent(root, future);
+            if (existing != null) return existing;
+            Runnable task = () -> {
+                try {
+                    future.complete(scan(root));
+                } catch (Throwable failure) {
+                    future.completeExceptionally(failure);
+                }
+            };
+            if (background) CompletableFuture.runAsync(task);
+            else task.run();
+            return future;
         }
     }
 }

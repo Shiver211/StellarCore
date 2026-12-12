@@ -65,6 +65,7 @@ public class DirectoryResourceIndexTest {
         File sameRoot = new File(root, ".");
         assertTrue(new File(root, "old").createNewFile());
         DirectoryResourceIndex.enable();
+        DirectoryResourceIndex.preload(root);
         assertEquals(true, DirectoryResourceIndex.query(root, "old", true));
         assertTrue(new File(root, "new").createNewFile());
         IntStream.range(0, 1000).parallel().forEach(i -> {

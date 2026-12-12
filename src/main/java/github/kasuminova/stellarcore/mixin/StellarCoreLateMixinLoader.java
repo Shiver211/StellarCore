@@ -15,6 +15,8 @@ public class StellarCoreLateMixinLoader implements ILateMixinLoader {
     private static final Map<String, BooleanSupplier> MIXIN_CONFIGS = new LinkedHashMap<>();
 
     static {
+        addModdedMixinCFG("mixins.stellar_core_geckolib.json", "geckolib3",
+                () -> StellarCoreConfig.PERFORMANCE.vanilla.resourceExistStateCache);
         addModdedMixinCFG("mixins.stellar_core_base_resources.json", "base",
                 () -> StellarCoreConfig.PERFORMANCE.vanilla.resourceExistStateCache && StellarCoreConfig.PERFORMANCE.vanilla.directoryResourcePackIndex);
         addModdedMixinCFG("mixins.stellar_core_resourceloader.json", "resourceloader",

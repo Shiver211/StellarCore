@@ -1,6 +1,7 @@
 package github.kasuminova.stellarcore.mixin.minecraft.forge.parallelmodelloader;
 
 import github.kasuminova.stellarcore.client.model.ModelProgress;
+import github.kasuminova.stellarcore.client.model.ModelWorkQueue;
 import com.google.common.collect.HashMultimap;
 import com.llamalad7.mixinextras.sugar.Local;
 import github.kasuminova.stellarcore.client.integration.railcraft.RCModelBaker;
@@ -97,7 +98,7 @@ public abstract class MixinModelLoader extends ModelBakery {
 
         Map<IModel, IBakedModel> bakedModelsConcurrent = new NonBlockingHashMap<>();
         DefaultTextureGetter textureGetter = new DefaultTextureGetter();
-        models.keySet().stream().parallel().forEach((model) -> {
+        ModelWorkQueue.forEach(new ArrayList<>(models.keySet()), model -> {
             Set<ModelResourceLocation> locations = models.get(model);
             synchronized (bakeBar) {
                 if ((Object) bakeBar instanceof ModelProgress progress) progress.stellar_core$stepModel(locations);
@@ -137,7 +138,7 @@ public abstract class MixinModelLoader extends ModelBakery {
         long startTime = System.currentTimeMillis();
         stellar_core$toConcurrent();
 
-        blocks.parallelStream().forEach(block -> {
+        ModelWorkQueue.forEach(blocks, block -> {
             synchronized (blockBar) {
                 if ((Object) blockBar instanceof ModelProgress progress) progress.stellar_core$stepModel(block.getRegistryName());
                 else blockBar.step(block.getRegistryName().toString());
