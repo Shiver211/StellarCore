@@ -1,0 +1,19 @@
+{
+    "package": "github.kasuminova.stellarcore.mixin.minecraft.bakedmodelcache",
+    "refmap": "mixins.stellar_core.refmap.json",
+    "target": "@env(DEFAULT)",
+    "minVersion": "0.8",
+    "compatibilityLevel": "JAVA_8",
+    "client": [
+        "AccessorBakedItemModel",
+        "AccessorItemOverride",
+        "AccessorModelLoader",
+        "AccessorMultipartBakedModel",
+        "AccessorPerspectiveMapWrapper",
+        "AccessorRegistrySimple",
+        "AccessorWeightedBakedModel",
+        "AccessorWeightedModel",
+        "MixinBakedCacheModelLoader",
+        "MixinBakedCacheModelManager"
+    ]
+}

@@ -1,13 +1,18 @@
 package github.kasuminova.stellarcore.mixin.ctm;
 
+import github.kasuminova.stellarcore.client.integration.ctm.CTMBakeHelper;
 import github.kasuminova.stellarcore.common.config.StellarCoreConfig;
 import github.kasuminova.stellarcore.common.util.StellarEnvironment;
+import github.kasuminova.stellarcore.common.util.StellarLog;
 import github.kasuminova.stellarcore.shaded.org.jctools.maps.NonBlockingHashMap;
 import github.kasuminova.stellarcore.shaded.org.jctools.queues.atomic.MpscLinkedAtomicQueue;
 import it.unimi.dsi.fastutil.objects.ObjectOpenHashSet;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.block.model.IBakedModel;
 import net.minecraft.client.renderer.block.model.ModelBlock;
 import net.minecraft.client.renderer.block.model.ModelResourceLocation;
+import net.minecraft.client.renderer.texture.TextureAtlasSprite;
+import net.minecraft.client.renderer.texture.TextureMap;
 import net.minecraft.util.ResourceLocation;
 import net.minecraft.util.Tuple;
 import net.minecraft.util.registry.IRegistry;
@@ -25,6 +30,8 @@ import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
 import team.chisel.ctm.CTM;
 import team.chisel.ctm.api.model.IModelCTM;
+import team.chisel.ctm.client.model.ModelBakedCTM;
+import team.chisel.ctm.client.model.ModelCTM;
 import team.chisel.ctm.client.model.parsing.ModelLoaderCTM;
 import team.chisel.ctm.client.texture.IMetadataSectionCTM;
 import team.chisel.ctm.client.util.ResourceUtil;
@@ -34,6 +41,10 @@ import javax.annotation.Nonnull;
 import java.io.IOException;
 import java.lang.reflect.Field;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 
 @SuppressWarnings("StaticVariableMayNotBeInitialized")
@@ -65,7 +76,7 @@ public abstract class MixinTextureMetadataHandler {
 
     /**
      * @author Kasumi_Nova
-     * @reason Parallel loading
+     * @reason Parallel loading + IModel deduplication + fast metadata-only ModelCTM initialization
      */
     @SuppressWarnings("deprecation")
     @Inject(method = "onModelBake", at = @At("HEAD"), cancellable = true)
@@ -75,9 +86,20 @@ public abstract class MixinTextureMetadataHandler {
         }
         ci.cancel();
 
+        long start = System.nanoTime();
         Map<ModelResourceLocation, IModel> stateModels = ReflectionHelper.getPrivateValue(ModelLoader.class, event.getModelLoader(), "stateModels");
         IRegistry<ModelResourceLocation, IBakedModel> registry = event.getModelRegistry();
         Queue<Tuple<ModelResourceLocation, IBakedModel>> wrappedConcurrent = new MpscLinkedAtomicQueue<>();
+
+        final TextureMap textureMap = Minecraft.getMinecraft().getTextureMapBlocks();
+        final Function<ResourceLocation, TextureAtlasSprite> spriteGetter = rl -> textureMap.getAtlasSprite(rl.toString());
+
+        final Map<CTMBakeHelper.IdentityKey<IModel>, Boolean> shouldWrapByModel = new ConcurrentHashMap<>(4096);
+        final Map<CTMBakeHelper.IdentityKey<IModel>, ModelCTM> ctmByModel = new ConcurrentHashMap<>(1024);
+        final Map<CTMBakeHelper.PairIdentityKey, IBakedModel> bakedByPair = new ConcurrentHashMap<>(4096);
+        final AtomicInteger fastBuiltCount = new AtomicInteger();
+        final AtomicInteger fallbackCount = new AtomicInteger();
+        final AtomicInteger wrappedCount = new AtomicInteger();
 
         registry.getKeys().parallelStream().forEach(mrl -> {
             IModel rootModel = stateModels.get(mrl);
@@ -85,87 +107,41 @@ public abstract class MixinTextureMetadataHandler {
                 return;
             }
 
-            Deque<ResourceLocation> dependencies = new ArrayDeque<>();
-            Set<ResourceLocation> seenModels = new ObjectOpenHashSet<>();
-            dependencies.push(mrl);
-            seenModels.add(mrl);
-            boolean shouldWrap = stellar_core$wrappedModelsConcurrent.getOrDefault(mrl, Boolean.FALSE);
-            // Breadth-first loop through dependencies, exiting as soon as a CTM texture is found, and skipping duplicates/cycles
-            while (!shouldWrap && !dependencies.isEmpty()) {
-                ResourceLocation dep = dependencies.pop();
-                IModel model;
-                try {
-                    model = dep == mrl ? rootModel : ModelLoaderRegistry.getModel(dep);
-                } catch (Exception e) {
-                    continue;
-                }
-
-                Set<ResourceLocation> textures = new ObjectOpenHashSet<>(model.getTextures());
-                // FORGE WHY
-                if (vanillaModelWrapperClass.isAssignableFrom(model.getClass())) {
-                    ModelBlock parent;
-                    try {
-                        parent = ((ModelBlock) modelWrapperModel.get(model)).parent;
-                    } catch (IllegalAccessException e) {
-                        throw new RuntimeException(e);
-                    }
-                    while (parent != null) {
-                        textures.addAll(parent.textures.values().stream()
-                                .filter(s -> !s.startsWith("#"))
-                                .map(ResourceLocation::new)
-                                .collect(Collectors.toSet())
-                        );
-                        parent = parent.parent;
-                    }
-                }
-
-                Set<ResourceLocation> newDependencies = new ObjectOpenHashSet<>(model.getDependencies());
-
-                // FORGE WHYYYYY
-                if (multipartModelClass.isAssignableFrom(model.getClass())) {
-                    Map<?, IModel> partModels;
-                    try {
-                        partModels = (Map<?, IModel>) multipartPartModels.get(model);
-                    } catch (IllegalAccessException e) {
-                        throw new RuntimeException(e);
-                    }
-                    textures = partModels.values().stream()
-                            .map(IModel::getTextures)
-                            .flatMap(Collection::stream)
-                            .collect(Collectors.toSet());
-                    newDependencies.addAll(partModels.values().stream()
-                            .flatMap(m -> m.getDependencies().stream())
-                            .collect(Collectors.toList()));
-                }
-
-                for (ResourceLocation tex : textures) {
-                    IMetadataSectionCTM meta = null;
-                    try {
-                        meta = ResourceUtil.getMetadata(ResourceUtil.spriteToAbsolute(tex));
-                    } catch (IOException e) {
-                    } // Fallthrough
-                    if (meta != null) {
-                        shouldWrap = true;
-                        break;
-                    }
-                }
-
-                for (ResourceLocation newDependency : newDependencies) {
-                    if (seenModels.add(newDependency)) {
-                        dependencies.push(newDependency);
-                    }
-                }
-            }
-
+            CTMBakeHelper.IdentityKey<IModel> rootKey = new CTMBakeHelper.IdentityKey<>(rootModel);
+            boolean shouldWrap = shouldWrapByModel.computeIfAbsent(rootKey, k -> stellar_core$checkShouldWrap(mrl, rootModel));
             stellar_core$wrappedModelsConcurrent.put(mrl, shouldWrap ? Boolean.TRUE : Boolean.FALSE);
 
             if (shouldWrap) {
-                try {
-                    IBakedModel wrapped = wrap(rootModel, registry.getObject(mrl));
+                IBakedModel existingBaked = registry.getObject(mrl);
+                if (existingBaked == null) {
+                    return;
+                }
+                CTMBakeHelper.PairIdentityKey pairKey = new CTMBakeHelper.PairIdentityKey(rootModel, existingBaked);
+                IBakedModel wrapped = bakedByPair.computeIfAbsent(pairKey, pk -> {
+                    ModelCTM fastCtm = ctmByModel.computeIfAbsent(rootKey, rk -> {
+                        ModelCTM built = CTMBakeHelper.tryBuildFastModelCtm(
+                                rootModel, existingBaked, textureMap, spriteGetter,
+                                vanillaModelWrapperClass, modelWrapperModel, multipartModelClass, multipartPartModels
+                        );
+                        if (built != null) {
+                            fastBuiltCount.incrementAndGet();
+                        }
+                        return built;
+                    });
+                    if (fastCtm != null) {
+                        return new ModelBakedCTM(fastCtm, existingBaked);
+                    }
+                    fallbackCount.incrementAndGet();
+                    try {
+                        return wrap(rootModel, existingBaked);
+                    } catch (IOException e) {
+                        CTM.logger.error("Could not wrap model " + mrl + ". Aborting...", e);
+                        return null;
+                    }
+                });
+                if (wrapped != null) {
                     wrappedConcurrent.offer(new Tuple<>(mrl, wrapped));
-                    dependencies.clear();
-                } catch (IOException e) {
-                    CTM.logger.error("Could not wrap model " + mrl + ". Aborting...", e);
+                    wrappedCount.incrementAndGet();
                 }
             }
         });
@@ -174,6 +150,82 @@ public abstract class MixinTextureMetadataHandler {
             registry.putObject(tuple.getFirst(), tuple.getSecond());
         }
         stellar_core$wrappedModelsConcurrent.clear();
+        StellarLog.LOG.info("[StellarCore-CTMBake] Wrapped {} CTM models ({} unique IModels, {} fast-built, {} fallback) in {}ms.",
+                wrappedCount.get(), ctmByModel.size(), fastBuiltCount.get(), fallbackCount.get(),
+                TimeUnit.NANOSECONDS.toMillis(System.nanoTime() - start));
     }
 
+    @Unique
+    @SuppressWarnings("unchecked")
+    private boolean stellar_core$checkShouldWrap(ModelResourceLocation mrl, IModel rootModel) {
+        Deque<ResourceLocation> dependencies = new ArrayDeque<>();
+        Set<ResourceLocation> seenModels = new ObjectOpenHashSet<>();
+        dependencies.push(mrl);
+        seenModels.add(mrl);
+        boolean shouldWrap = stellar_core$wrappedModelsConcurrent.getOrDefault(mrl, Boolean.FALSE);
+
+        while (!shouldWrap && !dependencies.isEmpty()) {
+            ResourceLocation dep = dependencies.pop();
+            IModel model;
+            try {
+                model = dep == mrl ? rootModel : ModelLoaderRegistry.getModel(dep);
+            } catch (Exception e) {
+                continue;
+            }
+
+            Set<ResourceLocation> textures = new ObjectOpenHashSet<>(model.getTextures());
+            if (vanillaModelWrapperClass.isAssignableFrom(model.getClass())) {
+                ModelBlock parent;
+                try {
+                    parent = ((ModelBlock) modelWrapperModel.get(model)).parent;
+                } catch (IllegalAccessException e) {
+                    throw new RuntimeException(e);
+                }
+                while (parent != null) {
+                    for (String texStr : parent.textures.values()) {
+                        if (!texStr.startsWith("#")) {
+                            textures.add(new ResourceLocation(texStr));
+                        }
+                    }
+                    parent = parent.parent;
+                }
+            }
+
+            Set<ResourceLocation> newDependencies = new ObjectOpenHashSet<>(model.getDependencies());
+            if (multipartModelClass.isAssignableFrom(model.getClass())) {
+                Map<?, IModel> partModels;
+                try {
+                    partModels = (Map<?, IModel>) multipartPartModels.get(model);
+                } catch (IllegalAccessException e) {
+                    throw new RuntimeException(e);
+                }
+                textures = partModels.values().stream()
+                        .map(IModel::getTextures)
+                        .flatMap(Collection::stream)
+                        .collect(Collectors.toSet());
+                for (IModel part : partModels.values()) {
+                    newDependencies.addAll(part.getDependencies());
+                }
+            }
+
+            for (ResourceLocation tex : textures) {
+                IMetadataSectionCTM meta = null;
+                try {
+                    meta = ResourceUtil.getMetadata(ResourceUtil.spriteToAbsolute(tex));
+                } catch (IOException ignored) {
+                }
+                if (meta != null) {
+                    shouldWrap = true;
+                    break;
+                }
+            }
+
+            for (ResourceLocation newDependency : newDependencies) {
+                if (seenModels.add(newDependency)) {
+                    dependencies.push(newDependency);
+                }
+            }
+        }
+        return shouldWrap;
+    }
 }

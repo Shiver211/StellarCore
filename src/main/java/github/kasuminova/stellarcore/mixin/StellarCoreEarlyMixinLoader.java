@@ -73,6 +73,15 @@ public class StellarCoreEarlyMixinLoader implements IFMLLoadingPlugin {
         addMixinCFG("mixins.stellar_core_forge_capability.json",                 () -> StellarCoreConfig.PERFORMANCE.forge.deallocateEmptyCapabilityNBT);
         addMixinCFG("mixins.stellar_core_forge_chunkmanager.json",               () -> StellarCoreConfig.PERFORMANCE.forge.chunkManager);
         addMixinCFG("mixins.stellar_core_forge_crafting.json",                   () -> StellarCoreConfig.PERFORMANCE.forge.fastModAssetLookup);
+        addMixinCFG("mixins.stellar_core_forge_model_startup.json");
+        addMixinCFG("mixins.stellar_core_baked_model_cache.json",               () -> StellarCoreConfig.PERFORMANCE.vanilla.bakedModelDiskCache
+                && StellarCoreConfig.PERFORMANCE.vanilla.parallelModelLoader
+                && StellarCoreConfig.PERFORMANCE.vanilla.stitcherCache
+                && !RuntimeEnv.isClassInPath("optifine.OptiFineClassTransformer"));
+        addMixinCFG("mixins.stellar_core_atlas_pixel_cache.json",               () -> StellarCoreConfig.PERFORMANCE.vanilla.atlasPixelDiskCache
+                && StellarCoreConfig.PERFORMANCE.vanilla.parallelTextureLoad
+                && StellarCoreConfig.PERFORMANCE.vanilla.stitcherCache
+                && !RuntimeEnv.isClassInPath("optifine.OptiFineClassTransformer"));
         addMixinCFG("mixins.stellar_core_forge_modelloader.json",                () -> StellarCoreConfig.PERFORMANCE.vanilla.parallelModelLoader);
         addMixinCFG("mixins.stellar_core_forge_registry.json",                   () -> StellarCoreConfig.FEATURES.vanilla.forgeRegistryRemoveList.length > 0);
         addMixinCFG("mixins.stellar_core_hudcaching.json",                       () -> StellarCoreConfig.PERFORMANCE.vanilla.hudCaching);

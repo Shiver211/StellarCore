@@ -6,10 +6,12 @@
     "compatibilityLevel": "JAVA_8",
     "client": [
         "AccessorBlockStateMapper",
+        "MixinBlockModelShapes",
         "MixinModelBakery",
         "MixinModelLoader",
         "MixinModelLoaderRegistry",
         "MixinModelManager",
-        "MixinModelRotation"
+        "MixinModelRotation",
+        "MixinProgressBar"
     ]
 }

@@ -1,6 +1,7 @@
 package github.kasuminova.stellarcore.mixin.libnine;
 
 import com.google.gson.JsonObject;
+import github.kasuminova.stellarcore.client.model.ModelStartupCache;
 import github.kasuminova.stellarcore.client.resource.ResourceExistingCache;
 import github.kasuminova.stellarcore.common.config.StellarCoreConfig;
 import github.kasuminova.stellarcore.mixin.util.StellarCoreResourcePack;
@@ -56,12 +57,17 @@ public class MixinL9Models implements StellarCoreResourcePack {
 
     @Unique
     private static Object stellar_core$readModelType(final ResourceLocation resource) {
+        // LibNine 传来的是完整的 models/...json 路径。
+        final ModelStartupCache.Rejections rejections = ModelStartupCache.activeForClient(ModelStartupCache.Kind.LIB_NINE);
+        if (rejections != null && rejections.tryReject(resource)) return stellar_core$NO_MODEL_TYPE;
         try {
             final JsonObject model = ResourceUtils.getAsJson(resource).getAsJsonObject();
-            return model.has("9s") ? model.get("9s").getAsString() : stellar_core$NO_MODEL_TYPE;
+            if (model.has("9s")) return model.get("9s").getAsString();
+            if (rejections != null) rejections.record(resource);
         } catch (Exception ignored) {
-            return stellar_core$NO_MODEL_TYPE;
+            // 维持原有内存缓存行为，但不把缺文件或读取失败写入磁盘。
         }
+        return stellar_core$NO_MODEL_TYPE;
     }
 
     @Override

@@ -32,8 +32,10 @@ public class StellarCoreLateMixinLoader implements ILateMixinLoader {
         addModdedMixinCFG("mixins.stellar_core_botania.json",                "botania");
         addModdedMixinCFG("mixins.stellar_core_cfm.json",                    "cfm", () -> StellarCoreConfig.BUG_FIXES.mrCrayfishFurniture.imageCache);
         addModdedMixinCFG("mixins.stellar_core_chisel.json",                 "chisel");
+        addModdedMixinCFG("mixins.stellar_core_codechickenlib.json",         "codechickenlib", () -> StellarCoreConfig.PERFORMANCE.vanilla.bakedModelDiskCache);
         addModdedMixinCFG("mixins.stellar_core_cofhcore.json",               "cofhcore");
         addModdedMixinCFG("mixins.stellar_core_ctm.json",                    "ctm", () -> StellarCoreConfig.PERFORMANCE.ctm.textureMetadataHandler);
+        addModdedMixinCFG("mixins.stellar_core_ctm_model_cache.json",        "ctm", () -> StellarCoreConfig.PERFORMANCE.ctm.modelLoaderDiskCache);
         addModdedMixinCFG("mixins.stellar_core_ctm_bloom.json",              "ctm", () -> StellarCoreConfig.BUG_FIXES.ctm.missingBloomLayerFallback);
         addModdedMixinCFG("mixins.stellar_core_cucumber.json",               "cucumber");
         addModdedMixinCFG("mixins.stellar_core_customloadingscreen.json",    "customloadingscreen");
@@ -49,6 +51,7 @@ public class StellarCoreLateMixinLoader implements ILateMixinLoader {
         addModdedMixinCFG("mixins.stellar_core_enderutilities.json",         "enderutilities");
         addModdedMixinCFG("mixins.stellar_core_extrabotany.json",            "extrabotany");
         addModdedMixinCFG("mixins.stellar_core_fluxnetworks.json",           "fluxnetworks");
+        addModdedMixinCFG("mixins.stellar_core_forestry.json",               "forestry", () -> StellarCoreConfig.PERFORMANCE.forestry.parallelArboricultureModelBake);
         addModdedMixinCFG("mixins.stellar_core_ftblib.json",                 "ftblib");
         addModdedMixinCFG("mixins.stellar_core_ftbquests.json",              "ftbquests");
         addModdedMixinCFG("mixins.stellar_core_guguutils.json",              "gugu-utils");

@@ -1,6 +1,7 @@
 package github.kasuminova.stellarcore.mixin.minecraft.texture_load;
 
 import com.llamalad7.mixinextras.sugar.Local;
+import github.kasuminova.stellarcore.client.texture.AtlasPixelDiskCache;
 import github.kasuminova.stellarcore.client.texture.AtlasPngReader;
 import github.kasuminova.stellarcore.client.texture.SpriteBufferedImageCache;
 import github.kasuminova.stellarcore.common.config.StellarCoreConfig;
@@ -67,6 +68,11 @@ public abstract class MixinTextureMap {
     )
     private void injectLoadSpritesAfter(final IResourceManager resourceManager, final ITextureMapPopulator iconCreatorIn, final CallbackInfo ci) {
         SpriteBufferedImageCache.INSTANCE.clear();
+        if (AtlasPixelDiskCache.tryBeginAtlas((TextureMap) (Object) this, resourceManager, mapRegisteredSprites, mipmapLevels, this::getResourceLocation)) {
+            stellar_core$cachedTextures = Collections.emptySet();
+            stellar_core$cachedLocations = Collections.emptySet();
+            return;
+        }
         stellar_core$cachedTextures = Collections.newSetFromMap(new NonBlockingIdentityHashMap<>());
         stellar_core$cachedLocations = new NonBlockingHashSet<>();
         Future<Integer> detectMaxMipmapLevelTask = stellar_core$initializeOptifineTask(resourceManager);

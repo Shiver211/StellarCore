@@ -1,9 +1,10 @@
 package github.kasuminova.stellarcore.mixin.minecraft.forge.parallelmodelloader;
 
-import com.google.common.base.Joiner;
+import github.kasuminova.stellarcore.client.model.ModelProgress;
 import com.google.common.collect.HashMultimap;
 import com.llamalad7.mixinextras.sugar.Local;
 import github.kasuminova.stellarcore.client.integration.railcraft.RCModelBaker;
+import github.kasuminova.stellarcore.client.model.bakedcache.BakedModelDiskCache;
 import github.kasuminova.stellarcore.common.config.StellarCoreConfig;
 import github.kasuminova.stellarcore.common.util.ClassUtils;
 import github.kasuminova.stellarcore.common.util.StellarLog;
@@ -11,7 +12,6 @@ import github.kasuminova.stellarcore.mixin.util.DefaultTextureGetter;
 import github.kasuminova.stellarcore.shaded.org.jctools.maps.NonBlockingHashMap;
 import it.unimi.dsi.fastutil.objects.Object2ObjectOpenHashMap;
 import net.minecraft.block.Block;
-import net.minecraft.block.state.IBlockState;
 import net.minecraft.client.renderer.BlockModelShapes;
 import net.minecraft.client.renderer.block.model.*;
 import net.minecraft.client.renderer.block.statemap.BlockStateMapper;
@@ -99,9 +99,9 @@ public abstract class MixinModelLoader extends ModelBakery {
         DefaultTextureGetter textureGetter = new DefaultTextureGetter();
         models.keySet().stream().parallel().forEach((model) -> {
             Set<ModelResourceLocation> locations = models.get(model);
-            String modelLocations = "[" + Joiner.on(", ").join(locations) + "]";
             synchronized (bakeBar) {
-                bakeBar.step(modelLocations);
+                if ((Object) bakeBar instanceof ModelProgress progress) progress.stellar_core$stepModel(locations);
+                else bakeBar.step(locations.toString());
             }
 
             if (model == getMissingModel()) {
@@ -118,7 +118,7 @@ public abstract class MixinModelLoader extends ModelBakery {
                 bakedModelsConcurrent.put(model, model.bake(model.getDefaultState(), DefaultVertexFormats.ITEM, textureGetter));
             } catch (Exception e) {
                 if (!StellarCoreConfig.FEATURES.vanilla.shutUpModelLoader) {
-                    FMLLog.log.error("Exception baking model for location(s) {}:", modelLocations, e);
+                    FMLLog.log.error("Exception baking model for location(s) {}:", locations, e);
                 }
                 bakedModelsConcurrent.put(model, missingBaked);
             }
@@ -139,18 +139,21 @@ public abstract class MixinModelLoader extends ModelBakery {
 
         blocks.parallelStream().forEach(block -> {
             synchronized (blockBar) {
-                blockBar.step(block.getRegistryName().toString());
+                if ((Object) blockBar instanceof ModelProgress progress) progress.stellar_core$stepModel(block.getRegistryName());
+                else blockBar.step(block.getRegistryName().toString());
             }
-            Map<IBlockState, ModelResourceLocation> map = ((AccessorBlockStateMapper) mapper).getBlockStateMap();
-            Object modelRL = map.get(block);
+            if (BakedModelDiskCache.shouldSkipBlock(block)) {
+                return;
+            }
+            Object modelRL = ((AccessorBlockStateMapper) mapper).getBlockStateMap().get(block);
             if (modelRL != null) {
                 synchronized (modelRL) {
                     Set<ResourceLocation> locations = mapper.getBlockstateLocations(block);
-                    locations.parallelStream().forEach(location -> loadBlock(mapper, block, location));
+                    locations.forEach(location -> loadBlock(mapper, block, location));
                 }
             } else {
                 Set<ResourceLocation> locations = mapper.getBlockstateLocations(block);
-                locations.parallelStream().forEach(location -> loadBlock(mapper, block, location));
+                locations.forEach(location -> loadBlock(mapper, block, location));
             }
         });
 

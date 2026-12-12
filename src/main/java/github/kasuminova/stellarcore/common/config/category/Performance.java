@@ -58,6 +58,9 @@ public class Performance {
     @Config.Name("FluxNetworks")
     public final FluxNetworks fluxNetworks = new FluxNetworks();
 
+    @Config.Name("Forestry")
+    public final Forestry forestry = new Forestry();
+
     @Config.Name("FTBLib")
     public final FTBLib ftbLib = new FTBLib();
 
@@ -131,6 +134,30 @@ public class Performance {
         @Config.RequiresMcRestart
         @Config.Name("ParallelModelLoader")
         public boolean parallelModelLoader = true;
+
+        @Config.Comment({
+                "(Client Performance | Experimental) Cache LibNine model rejections for static archives across startups.",
+                "LibNine also requires ParallelModelLoader, ResourceExistStateCache and LibNine#L9ModelsIsOfTypeCache."
+        })
+        @Config.RequiresMcRestart
+        @Config.Name("AdditionalModelLoaderDiskCache")
+        public boolean additionalModelLoaderDiskCache = true;
+
+        @Config.Comment({
+                "(Client Performance | Experimental) Cache static pure-data BakedModels across startups to skip loading and baking for unchanged packs.",
+                "Requires ParallelModelLoader and StitcherCache. Automatically disabled with OptiFine or on F3+T resource reloads."
+        })
+        @Config.RequiresMcRestart
+        @Config.Name("BakedModelDiskCache")
+        public boolean bakedModelDiskCache = true;
+
+        @Config.Comment({
+                "(Client Performance | Experimental) Cache stitched block/item atlas pixels and mipmaps across startups.",
+                "Requires ParallelTextureLoad and StitcherCache. Automatically disabled with OptiFine or on F3+T resource reloads."
+        })
+        @Config.RequiresMcRestart
+        @Config.Name("AtlasPixelDiskCache")
+        public boolean atlasPixelDiskCache = true;
 
         @Config.Comment({
                 "(Client Performance) Clearing the cache after loading a model, significantly reduce memory usage.",
@@ -568,6 +595,11 @@ public class Performance {
         @Config.Name("TextureMetadataHandlerImprovements")
         public boolean textureMetadataHandler = false;
 
+        @Config.Comment("(Client Performance | Experimental) Cache CTM rejections for static archive models across startups. Resource reloads are not cached.")
+        @Config.RequiresMcRestart
+        @Config.Name("ModelLoaderDiskCache")
+        public boolean modelLoaderDiskCache = true;
+
     }
 
     public static class CustomLoadingScreen {
@@ -667,6 +699,15 @@ public class Performance {
         @Config.Comment("(Server Performance) Removing the secondary judgement of energy transfer may help improve performance.")
         @Config.Name("ConnectionTransferImprovements")
         public boolean connectionTransfer = true;
+
+    }
+
+    public static class Forestry {
+
+        @Config.Comment("(Client Performance) Deduplicate and parallelize Forestry arboriculture wood model retexturing during ModelBakeEvent.")
+        @Config.RequiresMcRestart
+        @Config.Name("ParallelArboricultureModelBake")
+        public boolean parallelArboricultureModelBake = true;
 
     }
 

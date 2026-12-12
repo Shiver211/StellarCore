@@ -3,10 +3,69 @@
 仓库：https://github.com/Shiver211/StellarCore/tree/gc2-1.5.22
 
 基线固定为 `47477615e390eed9a55c140e8af57f8cf209da70`，提交时间
-`2025-04-30 22:57:48 +08:00`，原版本号 `1.5.22`。维护版本为 `1.5.22-gc2.19`。
+`2025-04-30 22:57:48 +08:00`，原版本号 `1.5.22`。维护版本为 `1.5.22-gc2.29`。
 后续移植在 `gc2-1.5.22` 上单独提交，不合并新版 master 的全部改动。
 
 ## 已迁移内容
+
+### gc2.29 客户端启动缓存
+
+启动环境和资源包指纹不再校验 CustomSkinLoader 的归档。每次启动重打包的 `CustomSkinLoader/Core/CustomSkinLoader-Common.jar` 不参与模型、图集及 CCL 缓存的失效判断，皮肤模组仍正常加载。
+
+`LegacyV2Adapter` 按底层资源包校验；Quark 表情包按 `EmoteSystem.emotesDir` 校验，不依赖构造时可能为空的父类目录。
+
+修复 HammerCore `EmptyModelPack` 等动态资源包导致整表缓存被禁用的问题。Mekanism Extras 生成资源按内容校验。比较两次启动的 `engine` 和 `resources` 指纹可定位失效来源；`Unverified pack types` 一次列出所有未支持的资源包类型。
+
+```text
+# general.performance.vanilla
+B:BakedModelDiskCache=true       # 依赖 ParallelModelLoader、StitcherCache
+B:AtlasPixelDiskCache=true       # 依赖 ParallelTextureLoad、StitcherCache
+B:AdditionalModelLoaderDiskCache=true
+# general.performance.ctm
+B:ModelLoaderDiskCache=true
+# general.performance.forestry
+B:ParallelArboricultureModelBake=true
+```
+
+上述为新配置默认值，已有配置以实例为准。烘焙模型和图集快照不用于 OptiFine 或 F3+T。遇到无法验证的资源包时，整表缓存回退到常规加载，日志中查找 `Unverified pack`。CCL 拒绝缓存沿用 `BakedModelDiskCache` 开关。此前的 `ParsedModelDiskCache` 和 `ModelGeometryDiskCache` 不再生效。
+
+首轮等待 `Saved snapshot` 和 `Saved atlas pixel cache` 后退出；用同一 JAR、资源包及配置重启，检查 `Warm cache HIT`、`Warm atlas HIT` 及实际跳过数量。图集解码与方块、物品加载重叠，不要把各阶段耗时直接相加。冷、热启动分别记录主菜单可交互时间，并核对物品覆盖、动画纹理和 F3+T。缓存分块 2 MiB，单表未压缩上限 1536 MiB，像素数组本身仍需堆空间。
+
+### 历史版本（以下开关仅供旧版本参考）
+
+gc2.25 从结构与几何缓存的全局签名中排除启动时重打包的 `CustomSkinLoader/Core/CustomSkinLoader-Common.jar`。皮肤模组照常加载，其他归档的签名规则不变。
+
+gc2.24 为结构和几何磁盘表区分 `file not found`、`format mismatch` 和 `signature mismatch`，签名不一致时打印本轮期望值与文件中的值，`debug.log` 可对照各归档的 `Signature source`。不变更缓存格式和失效规则；更换星核 JAR 后首轮签名变化属正常。
+
+gc2.23 修复 FoamFix `dynamicItemModels=true` 时的启动崩溃。FoamFix 会替换 `ItemLayerModel.bake`，因此物品几何缓存改挂 `getQuadsForSprite`；标准 Forge 和 FoamFix 调用该入口时都可命中。结构缓存、方块面几何缓存和配置不变。
+使用实例里的 FoamFix 实际变换离线复现 gc2.22 的注入失败；gc2.23 在相同变换下完成冷启动写入和跨 JVM 的热命中，顶点数据与未缓存结果一致。
+
+gc2.22 在客户端首次模型注册增加两层磁盘缓存：
+
+- **模型结构**：保存原版／Forge `ModelBlock` 的模型定义、父模型、纹理引用、显示变换和物品谓词覆盖。普通方块变体直接恢复合并结果；`multipart` 和复杂 `forge_marker` 恢复各层 JSON 树，仍使用 Forge 适配器解释条件、变体和自定义参数。Forge 照常链接父模型、解析纹理并注册依赖。支持 JAR/ZIP、原版和 FML 目录包、ResourceLoader 的 `resources` / `oresources`。校验生效资源及所有参与合并的方块状态层；无法验证的动态来源、有 `.mcmeta` 的文件、CIT 专用模型走原流程。
+- **几何**：保存标准 `FaceBakery` 顶点、朝向、法线和贴图内局部 UV，另覆盖 Forge `ItemLayerModel` 生成物品的挤出网格。物品层根据贴图 ID、尺寸、帧 alpha、tint 和变换匹配；方块面按几何输入共享模板。命中后仍从本次图集绑定真实 sprite，不缓存整套 `IBakedModel` 或旧图集坐标。生成物品的相同顶点属性只存一次，以减少单条记录占用。OptiFine、自定义 sprite 或未知顶点格式走原流程。
+
+gc2.22 移除 AE2 UVL 专用判定缓存，不改 AE2 的模型加载器；不读取或删除旧 `stellarcore-ae2-uvl-model-rejections.dat`。CTM、LibNine 的旧归档判定缓存和开关保留，二者只记已解析的“不接管”结果。所有磁盘模型缓存都不用于 `F3+T`，不跳过 `ModelBakeEvent`。
+
+```text
+# config/stellar_core.cfg；均默认关闭，修改后重启。
+# general.performance.vanilla
+# cache/stellarcore-model-structure.dat
+B:ParsedModelDiskCache=false
+# cache/stellarcore-model-geometry.dat
+B:ModelGeometryDiskCache=false
+# cache/stellarcore-libnine-model-rejections.dat
+B:AdditionalModelLoaderDiskCache=false
+# LibNine 还需要 ParallelModelLoader、ResourceExistStateCache、L9ModelsIsOfTypeCache。
+
+# general.performance.ctm
+# cache/stellarcore-ctm-model-rejections.dat
+B:ModelLoaderDiskCache=false
+```
+
+用同一个 JAR 和相同模组、资源包、CTM/LibNine 设置做对照。启用缓存后，首轮等两张表都出现 `saved` 再退出；不清缓存直接启动第二次。先看 `[StellarCore-ModelAssets]` 的 `read N records` 与 `cache miss`，再看 `hits` / `source fallback`；`hits` 本身也包含本轮新建记录的复用。结构层比较 `[StellarCore-ModelStartup]` 的 `Blocks`、`Items`，几何层比较并行烘焙或 `Registry after atlas`，同时计入 `Startup caches ready` 的等待时间。图集拼接另计；有缓存也不会跳过它。整包启动收益待实测。
+
+验证：完整测试与构建通过（75 项）。离线应用模型 Mixin，跨两个 JVM 验证目录模型和 multipart 方块状态命中；更换图集位置后，标准方块面和生成物品仍与 Forge 原烘焙的顶点数据逐位一致。另验证了复杂 Forge 方块状态的解析树回放。
 
 gc2.19 移植上游 `522dfef` 的纹理上传缓冲缩容：`TextureUtil.DATA_BUFFER` 初始由 4194304 个 int（16 MiB）降至 65536 个 int（256 KiB），减少初始直接缓冲容量 15.75 MiB。数组和 BufferedImage 上传均保留完整行分块；超宽纹理按需扩容以容纳一行，扩容后复用缓冲。红青立体模式只转换当前片段，避免小分块触发整张源图的重复转换和分配。
 
@@ -136,7 +195,7 @@ GitHub Actions 同步使用 JDK 17。
 ```powershell
 $env:JAVA_HOME = 'C:\Program Files\Java\jdk-17'
 .\gradlew.bat test build --no-daemon --console=plain
-# 游戏安装包：build/libs/StellarCore-1.5.22-gc2.19.jar
+# 游戏安装包：build/libs/StellarCore-1.5.22-gc2.29.jar
 # 不要安装 -dev、-sources 或 -javadoc 包。
 ```
 
@@ -170,7 +229,7 @@ gc2.3 使用从实际游戏抓取的类路径和 Forge 原协议处理器离线�
 
 ## 安装与回退
 
-当前构建为 `StellarCore-1.5.22-gc2.19.jar`，包含强加载区块去重和纹理上传缓冲缩容。前者沿用 `general.performance.forge.ChunkManager`，后者会生成默认开启的 `general.performance.vanilla.TextureUploadBuffer`。AE2 变种表缩容需要使用本地 AE2 新构建；未自动替换游戏目录中的 JAR。
+gc2.29 升级：退出游戏，备份并移走旧星核 JAR，只安装 `StellarCore-1.5.22-gc2.29.jar`。单项回退时关闭对应开关并重启，不必清理缓存。未自动更改游戏目录。
 
 gc2.14 包含 gc2.11 的 PNG 单次读取、gc2.12 的语言解析、gc2.13 的缓冲释放/缩容和 IC2 电量条修复。退出游戏后备份并移出旧星核包，再安装 `StellarCore-1.5.22-gc2.14.jar`。已有配置会在首次启动时生成上述 4 个默认开启的新开关；PNG 优化要求原 `ParallelTextureLoad=true`。单项回退设对应开关为 false 并重启；IC2 修复随 JAR 回退。
 
