@@ -95,7 +95,7 @@ public abstract class MixinTextureMetadataHandler {
         final Function<ResourceLocation, TextureAtlasSprite> spriteGetter = rl -> textureMap.getAtlasSprite(rl.toString());
 
         final Map<CTMBakeHelper.IdentityKey<IModel>, Boolean> shouldWrapByModel = new ConcurrentHashMap<>(4096);
-        final Map<CTMBakeHelper.IdentityKey<IModel>, ModelCTM> ctmByModel = new ConcurrentHashMap<>(1024);
+        final Map<CTMBakeHelper.IdentityKey<IModel>, CTMBakeHelper.CachedCtm> ctmByModel = new ConcurrentHashMap<>(1024);
         final Map<CTMBakeHelper.PairIdentityKey, IBakedModel> bakedByPair = new ConcurrentHashMap<>(4096);
         final AtomicInteger fastBuiltCount = new AtomicInteger();
         final AtomicInteger fallbackCount = new AtomicInteger();
@@ -117,21 +117,42 @@ public abstract class MixinTextureMetadataHandler {
                     return;
                 }
                 CTMBakeHelper.PairIdentityKey pairKey = new CTMBakeHelper.PairIdentityKey(rootModel, existingBaked);
-                IBakedModel wrapped = bakedByPair.computeIfAbsent(pairKey, pk -> {
-                    ModelCTM fastCtm = ctmByModel.computeIfAbsent(rootKey, rk -> {
-                        ModelCTM built = CTMBakeHelper.tryBuildFastModelCtm(
-                                rootModel, existingBaked, textureMap, spriteGetter,
-                                vanillaModelWrapperClass, modelWrapperModel, multipartModelClass, multipartPartModels
-                        );
-                        if (built != null) {
-                            fastBuiltCount.incrementAndGet();
-                        }
-                        return built;
-                    });
-                    if (fastCtm != null) {
-                        return new ModelBakedCTM(fastCtm, existingBaked);
+                IBakedModel cachedBaked = bakedByPair.get(pairKey);
+                if (cachedBaked != null) {
+                    wrappedConcurrent.offer(new Tuple<>(mrl, cachedBaked));
+                    wrappedCount.incrementAndGet();
+                    return;
+                }
+
+                CTMBakeHelper.CachedCtm cachedCtm = ctmByModel.computeIfAbsent(rootKey, rk -> {
+                    ModelCTM built = CTMBakeHelper.tryBuildFastModelCtm(
+                            rootModel, spriteGetter,
+                            vanillaModelWrapperClass, modelWrapperModel, multipartModelClass, multipartPartModels
+                    );
+                    if (built != null) {
+                        fastBuiltCount.incrementAndGet();
+                        return CTMBakeHelper.CachedCtm.of(built);
                     }
                     fallbackCount.incrementAndGet();
+                    try {
+                        IBakedModel fallbackWrapped = wrap(rootModel, existingBaked);
+                        if (fallbackWrapped instanceof ModelBakedCTM) {
+                            return CTMBakeHelper.CachedCtm.of(((ModelBakedCTM) fallbackWrapped).getModel());
+                        }
+                        return CTMBakeHelper.CachedCtm.unshared();
+                    } catch (IOException e) {
+                        CTM.logger.error("Could not wrap model " + mrl + ". Aborting...", e);
+                        return CTMBakeHelper.CachedCtm.failed();
+                    }
+                });
+                if (cachedCtm.failed) {
+                    return;
+                }
+
+                IBakedModel wrapped = bakedByPair.computeIfAbsent(pairKey, pk -> {
+                    if (cachedCtm.model != null) {
+                        return new ModelBakedCTM(cachedCtm.model, existingBaked);
+                    }
                     try {
                         return wrap(rootModel, existingBaked);
                     } catch (IOException e) {

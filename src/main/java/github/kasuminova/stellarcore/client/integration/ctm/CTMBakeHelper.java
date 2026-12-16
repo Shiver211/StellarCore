@@ -1,16 +1,11 @@
 package github.kasuminova.stellarcore.client.integration.ctm;
 
 import it.unimi.dsi.fastutil.ints.Int2ObjectMaps;
-import net.minecraft.client.renderer.block.model.BakedQuad;
-import net.minecraft.client.renderer.block.model.IBakedModel;
-import net.minecraft.client.renderer.block.model.ModelBlock;
-import net.minecraft.client.renderer.block.model.SimpleBakedModel;
 import net.minecraft.client.renderer.texture.TextureAtlasSprite;
-import net.minecraft.client.renderer.texture.TextureMap;
 import net.minecraft.util.BlockRenderLayer;
-import net.minecraft.util.EnumFacing;
 import net.minecraft.util.ResourceLocation;
 import net.minecraftforge.client.model.IModel;
+import team.chisel.ctm.api.model.IModelCTM;
 import team.chisel.ctm.api.texture.ICTMTexture;
 import team.chisel.ctm.api.util.TextureInfo;
 import team.chisel.ctm.client.model.ModelCTM;
@@ -26,84 +21,86 @@ import java.util.function.Function;
 
 /**
  * 为 MixinTextureMetadataHandler 提供无内部类依赖的去重键与快速元数据构建工具。
+ * <p>
+ * 仅当 {@link CTMModelTextureCollector} 确认模型树全部由受支持的静态模型类型组成时
+ * 才跳过重烘焙；其余自定义 {@link IModel} 统一返回 {@code null} 回退到原版 CTM {@code wrap()}。
  */
 public final class CTMBakeHelper {
 
-    private static volatile Field ctmTexturesField;
-    private static volatile Field ctmLayersField;
-    private static volatile Field ctmSpriteOverridesField;
-    private static volatile Field ctmTextureOverridesField;
-    private static volatile boolean ctmFieldsResolved;
-
     private CTMBakeHelper() {}
+
+    private static final class CtmFields {
+        static final Field TEXTURES;
+        static final Field LAYERS;
+        static final Field SPRITE_OVERRIDES;
+        static final Field TEXTURE_OVERRIDES;
+        static final boolean AVAILABLE;
+
+        static {
+            Field fTex = null;
+            Field fLayers = null;
+            Field fSpr = null;
+            Field fTexOv = null;
+            boolean ok = false;
+            try {
+                fTex = ModelCTM.class.getDeclaredField("textures");
+                fLayers = ModelCTM.class.getDeclaredField("layers");
+                fSpr = ModelCTM.class.getDeclaredField("spriteOverrides");
+                fTexOv = ModelCTM.class.getDeclaredField("textureOverrides");
+                fTex.setAccessible(true);
+                fLayers.setAccessible(true);
+                fSpr.setAccessible(true);
+                fTexOv.setAccessible(true);
+                ok = true;
+            } catch (Throwable ignored) {
+            }
+            TEXTURES = fTex;
+            LAYERS = fLayers;
+            SPRITE_OVERRIDES = fSpr;
+            TEXTURE_OVERRIDES = fTexOv;
+            AVAILABLE = ok;
+        }
+    }
 
     @SuppressWarnings("unchecked")
     public static ModelCTM tryBuildFastModelCtm(
             IModel rootModel,
-            IBakedModel existingBaked,
-            TextureMap textureMap,
             Function<ResourceLocation, TextureAtlasSprite> spriteGetter,
             Class<?> vanillaModelWrapperClass,
             Field modelWrapperModel,
             Class<?> multipartModelClass,
             Field multipartPartModels
     ) {
-        if (!ensureCtmFields()) {
+        if (!CtmFields.AVAILABLE || rootModel == null || spriteGetter == null) {
             return null;
         }
         try {
-            Set<TextureAtlasSprite> sprites = new LinkedHashSet<>();
-            for (ResourceLocation rl : rootModel.getTextures()) {
-                if (rl != null) {
-                    sprites.add(textureMap.getAtlasSprite(rl.toString()));
-                }
-            }
-            if (vanillaModelWrapperClass != null && modelWrapperModel != null && vanillaModelWrapperClass.isAssignableFrom(rootModel.getClass())) {
-                ModelBlock mb = (ModelBlock) modelWrapperModel.get(rootModel);
-                while (mb != null) {
-                    for (String texStr : mb.textures.values()) {
-                        if (texStr != null && !texStr.startsWith("#")) {
-                            sprites.add(textureMap.getAtlasSprite(new ResourceLocation(texStr).toString()));
-                        }
-                    }
-                    mb = mb.parent;
-                }
-            }
-            if (multipartModelClass != null && multipartPartModels != null && multipartModelClass.isAssignableFrom(rootModel.getClass())) {
-                Map<?, IModel> partModels = (Map<?, IModel>) multipartPartModels.get(rootModel);
-                if (partModels != null) {
-                    for (IModel part : partModels.values()) {
-                        for (ResourceLocation rl : part.getTextures()) {
-                            if (rl != null) {
-                                sprites.add(textureMap.getAtlasSprite(rl.toString()));
-                            }
-                        }
-                    }
-                }
-            }
-            if (existingBaked != null) {
-                TextureAtlasSprite particle = existingBaked.getParticleTexture();
-                if (particle != null) {
-                    sprites.add(particle);
-                }
-                if (existingBaked instanceof SimpleBakedModel) {
-                    collectQuadSprites(existingBaked.getQuads(null, null, 0L), sprites);
-                    for (EnumFacing face : EnumFacing.VALUES) {
-                        collectQuadSprites(existingBaked.getQuads(null, face, 0L), sprites);
-                    }
-                }
-            }
-            if (sprites.isEmpty()) {
+            Set<ResourceLocation> textureLocations = new LinkedHashSet<>();
+            boolean exact = CTMModelTextureCollector.collectExactBakeTextures(
+                    rootModel,
+                    textureLocations,
+                    vanillaModelWrapperClass,
+                    modelWrapperModel,
+                    multipartModelClass,
+                    multipartPartModels
+            );
+            if (!exact || textureLocations.isEmpty()) {
                 return null;
             }
 
+            List<TextureAtlasSprite> sprites = new ArrayList<>(textureLocations.size());
+            for (ResourceLocation rl : textureLocations) {
+                TextureAtlasSprite sprite = spriteGetter.apply(rl);
+                if (sprite == null) {
+                    return null;
+                }
+                sprites.add(sprite);
+            }
+
             ModelCTM ctm = new ModelCTM(null, rootModel, Int2ObjectMaps.emptyMap());
-            Map<String, ICTMTexture<?>> texMap = (Map<String, ICTMTexture<?>>) ctmTexturesField.get(ctm);
+            Map<String, ICTMTexture<?>> texMap = (Map<String, ICTMTexture<?>>) CtmFields.TEXTURES.get(ctm);
             byte layers = 0;
             for (TextureAtlasSprite sprite : sprites) {
-                if (sprite == null) {
-                    continue;
-                }
                 String iconName = sprite.getIconName();
                 if (texMap.containsKey(iconName)) {
                     continue;
@@ -126,47 +123,38 @@ public final class CTMBakeHelper {
                 layers |= (byte) (1 << (layer == null ? 7 : layer.ordinal()));
                 texMap.put(iconName, ctmTex);
             }
-            ctmLayersField.setByte(ctm, layers);
-            ctmSpriteOverridesField.set(ctm, Int2ObjectMaps.emptyMap());
-            ctmTextureOverridesField.set(ctm, Collections.emptyMap());
+            CtmFields.LAYERS.setByte(ctm, layers);
+            CtmFields.SPRITE_OVERRIDES.set(ctm, Int2ObjectMaps.emptyMap());
+            CtmFields.TEXTURE_OVERRIDES.set(ctm, Collections.emptyMap());
             return ctm;
         } catch (Throwable ignored) {
             return null;
         }
     }
 
-    private static void collectQuadSprites(List<BakedQuad> quads, Set<TextureAtlasSprite> out) {
-        if (quads == null) return;
-        for (int i = 0; i < quads.size(); i++) {
-            BakedQuad q = quads.get(i);
-            if (q != null && q.getSprite() != null) {
-                out.add(q.getSprite());
-            }
-        }
-    }
+    public static final class CachedCtm {
+        private static final CachedCtm UNSHARED = new CachedCtm(null, false);
+        private static final CachedCtm FAILED = new CachedCtm(null, true);
 
-    private static boolean ensureCtmFields() {
-        if (!ctmFieldsResolved) {
-            try {
-                Field fTex = ModelCTM.class.getDeclaredField("textures");
-                Field fLayers = ModelCTM.class.getDeclaredField("layers");
-                Field fSpr = ModelCTM.class.getDeclaredField("spriteOverrides");
-                Field fTexOv = ModelCTM.class.getDeclaredField("textureOverrides");
-                fTex.setAccessible(true);
-                fLayers.setAccessible(true);
-                fSpr.setAccessible(true);
-                fTexOv.setAccessible(true);
-                ctmTexturesField = fTex;
-                ctmLayersField = fLayers;
-                ctmSpriteOverridesField = fSpr;
-                ctmTextureOverridesField = fTexOv;
-            } catch (Throwable ignored) {
-                ctmTexturesField = null;
-            } finally {
-                ctmFieldsResolved = true;
-            }
+        public final IModelCTM model;
+        public final boolean failed;
+
+        private CachedCtm(IModelCTM model, boolean failed) {
+            this.model = model;
+            this.failed = failed;
         }
-        return ctmTexturesField != null;
+
+        public static CachedCtm of(IModelCTM model) {
+            return model == null ? UNSHARED : new CachedCtm(model, false);
+        }
+
+        public static CachedCtm unshared() {
+            return UNSHARED;
+        }
+
+        public static CachedCtm failed() {
+            return FAILED;
+        }
     }
 
     public static final class IdentityKey<T> {
