@@ -418,6 +418,23 @@ public class Performance {
         public boolean freezeQuadPoolsAfterLoad = true;
 
         @Config.Comment({
+                "(Client Memory | Experimental) Return a plain PerspectiveMapWrapper instead of Forge's anonymous animation wrapper",
+                "for vanilla models with empty clips/joints, allowing WipeModelCache to free ModelBlock trees.",
+                "Disable if a mod relies on Properties.AnimationProperty or AnimationItemOverrideList without armature clips/joints."
+        })
+        @Config.RequiresMcRestart
+        @Config.Name("StaticVanillaModelWrapper")
+        public boolean staticVanillaModelWrapper = true;
+
+        @Config.Comment({
+                "(Client Memory) Deduplicate immutable PerspectiveMapWrapper transform maps and alias-safe SimpleBakedModel",
+                "ItemCameraTransforms (identical ItemTransformVec3f references or all-DEFAULT) during model loading, then clear on loadComplete."
+        })
+        @Config.RequiresMcRestart
+        @Config.Name("CanonicalizeModelTransforms")
+        public boolean canonicalizeModelTransforms = true;
+
+        @Config.Comment({
                 "(Client/Server Performance) ASMDataTable Annotation Map builds use half of the CPU instead of all of it,",
                 "helping to improve the computer freezing problem at game startup, but potentially causing the game to take longer to load."
         })

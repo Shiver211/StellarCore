@@ -4,6 +4,7 @@ import github.kasuminova.stellarcore.client.handler.ClientEventHandler;
 import github.kasuminova.stellarcore.client.integration.libnine.L9ModScanner;
 import github.kasuminova.stellarcore.client.pool.BakedQuadPool;
 import github.kasuminova.stellarcore.client.pool.BlockFaceUVsPool;
+import github.kasuminova.stellarcore.client.pool.ModelTransformPool;
 import github.kasuminova.stellarcore.client.pool.StellarUnpackedDataPool;
 import github.kasuminova.stellarcore.client.util.TitleUtils;
 import github.kasuminova.stellarcore.common.CommonProxy;
@@ -62,6 +63,7 @@ public class ClientProxy extends CommonProxy {
         StellarUnpackedDataPool.reset();
         BakedQuadPool.INSTANCE.clear();
         BlockFaceUVsPool.INSTANCE.clear();
+        ModelTransformPool.clear();
     }
 
 }
